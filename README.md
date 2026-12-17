@@ -4,6 +4,7 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
 모두가 같은 이미지 200장, 같은 공격 180종, 같은 채점으로 평가한다. 그래서 서로의 점수를 바로 비교할 수 있다.
 
 - **웹 리더보드**: https://bo-oseng.github.io/nist_watermark_challenge_internal_leaderboard/
+- **팀원 매뉴얼 (설치 → 이미지 받기 → 평가 → 제출)**: [`manual.md`](manual.md)
 - 키트 버전 1.2 (공격 명세 `NIST_eval_v1`, 채점 `score_v2`). 쉬운 안내: [`사용법.md`](사용법.md). 세부 규칙: [`참고서.md`](참고서.md).
   디코더 쓰는 법: [`디코더_작성_가이드.md`](디코더_작성_가이드.md). AI 코딩 도구 규칙: [`AGENTS.md`](AGENTS.md).
 - 공개 저장소다. 제출 파일(점수, run_id, 방법 이름, GitHub 아이디)은 누구나 볼 수 있다.
