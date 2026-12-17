@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIST 워터마크 내부 벤치 리더보드</title>
+<meta name="description" content="NIST 워터마크 챌린지 대비 팀 내부 벤치 결과 리더보드">
+<!--
+  GitHub Pages 리더보드. data/leaderboard.json (schema nist_bench_leaderboard_v1) 의 runs 로 순위를 직접 계산한다.
+  data/ 는 GitHub Actions 가 submissions/<GitHub 아이디>/<run_id>.json 에서 만든다 (scripts/submissions.py build).
+  전체 기록 = leaderboard.json 의 archive (비교 불가 제출 포함). 각 줄은 submissions/ 의 원본 JSON 으로 연결된다.
+  제출자 = GitHub 아이디: 프로필 사진은 github.com/<아이디>.png (못 받으면 색 동그라미에 첫 글자).
+  외부 라이브러리 없음. 데이터의 글자는 모두 textContent 로 넣는다 (HTML 로 해석하지 않는다).
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9; --card: #ffffff; --fg: #1b1f24; --muted: #5d6673; --border: #e1e4e9;
+  --primary: #2459d6; --primary-fg: #ffffff; --chip-hover: #eef2fb;
+  --sel-bg: rgba(36, 89, 214, 0.09); --sel-head: rgba(36, 89, 214, 0.14); --row-hover: rgba(36, 89, 214, 0.04);
+  --track: #e6e9ee; --bar: #1f9d55; --rk-bg: #eceff3;
+  --gold: #c9940a; --silver: #8d97a3; --bronze: #b0672b; --gold-bg: #f2c94c; --silver-bg: #c9d0d8; --bronze-bg: #d9935a;
+  --badge-bg: #fff4d6; --badge-fg: #7a5200; --err-bg: #fdecec; --err-fg: #9b1c1c;
+  --heat-s: 68%; --heat-l: 80%; --heat-fg: #14171a;
+  --m1: #2563eb; --m2: #e8590c; --m3: #0f9d58; --m4: #c2255c; --m5: #7048e8; --m6: #0b8bb2; --m7: #b08900; --m8: #d6336c;
+  --av-fg: #ffffff;
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "D2Coding", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --card: #171b21; --fg: #e6e9ee; --muted: #9ba5b2; --border: #2b323c;
+    --primary: #7ea6ff; --primary-fg: #0f1216; --chip-hover: #1f2631;
+    --sel-bg: rgba(126, 166, 255, 0.11); --sel-head: rgba(126, 166, 255, 0.18); --row-hover: rgba(126, 166, 255, 0.05);
+    --track: #2a3038; --bar: #3fcf7f; --rk-bg: #252b34;
+    --gold: #f0c04a; --silver: #b7c0cb; --bronze: #e0975e; --gold-bg: #d9a92c; --silver-bg: #9aa5b1; --bronze-bg: #b9733b;
+    --badge-bg: #3a2f12; --badge-fg: #f3d58f; --err-bg: #3a1818; --err-fg: #f6b4b4;
+    --heat-s: 42%; --heat-l: 30%; --heat-fg: #f1f3f5;
+    --m1: #6b9bff; --m2: #ff8a4c; --m3: #3ccf86; --m4: #f06595; --m5: #9775fa; --m6: #3bc9db; --m7: #e0b43a; --m8: #f783ac;
+    --av-fg: #0f1216;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg); color: var(--fg); -webkit-text-size-adjust: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font-size: 14px; line-height: 1.5;
+}
+a { color: var(--primary); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 6px 12px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+.sub { font-size: 12.5px; color: var(--muted); }
+.badge { display: inline-block; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--badge-bg);
+  color: var(--badge-fg); border: 1px solid var(--border); }
+.badge.err { background: var(--err-bg); color: var(--err-fg); }
+
+.box { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.ctl { display: flex; flex-direction: column; gap: 10px; }
+.row { display: flex; align-items: flex-start; gap: 8px; }
+.lab { font-size: 12px; color: var(--muted); width: 64px; flex: none; padding-top: 5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.chips .sep { font-size: 11.5px; color: var(--muted); margin: 0 2px 0 6px; }
+.chips .none { font-size: 12.5px; color: var(--muted); padding-top: 4px; }
+.chip { font: inherit; font-size: 12.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
+  background: transparent; color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.chip:hover { background: var(--chip-hover); }
+.chip[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.chip.who { padding-left: 4px; }
+.chip.ghost { border-style: dashed; color: var(--muted); }
+.chip.ghost:disabled { opacity: 0.45; cursor: default; }
+.chip:focus-visible, th button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* 프로필 사진: 색 동그라미 + 첫 글자 위에 GitHub 사진을 덮는다 (사진을 못 받으면 글자가 보인다). */
+.av { position: relative; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 10px; font-weight: 700; color: var(--av-fg); background: var(--mc, var(--muted));
+  flex: none; overflow: hidden; line-height: 1; }
+.av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.av.lg { width: 22px; height: 22px; font-size: 11.5px; }
+.who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.who a, .who .nm { color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.who a:hover { text-decoration: underline; }
+
+.podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.pod { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; position: relative; min-width: 0; }
+.pod .r { position: absolute; top: 10px; right: 12px; font-weight: 800; font-size: 18px; }
+.pod .r.g1 { color: var(--gold); } .pod .r.g2 { color: var(--silver); } .pod .r.g3 { color: var(--bronze); }
+.pod .n { font-weight: 600; padding-right: 40px; display: flex; min-width: 0; white-space: nowrap; }
+.pod .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.pod .s { font-size: 11.5px; color: var(--muted); font-family: var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+h2 { font-size: 14.5px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
+h2 small { font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th { font-weight: 600; color: var(--muted); text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+th button:hover { color: var(--fg); text-decoration: underline; }
+th.sel { color: var(--fg); background: var(--sel-head); }
+td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td.sel { background: var(--sel-bg); font-weight: 700; }
+th.l, td.l { text-align: left; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background-image: linear-gradient(var(--row-hover), var(--row-hover)); }
+.rk { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 11.5px; background: var(--rk-bg); }
+.rk.g1 { background: var(--gold-bg); color: #111; } .rk.g2 { background: var(--silver-bg); color: #111; } .rk.g3 { background: var(--bronze-bg); color: #fff; }
+.meth { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+td.meth { white-space: normal; word-break: break-all; min-width: 140px; max-width: 300px; }
+.tpr { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.bar { width: 52px; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; flex: none; }
+.bar i { display: block; height: 100%; background: var(--bar); }
+.heat td.h { text-align: center; font-weight: 600; color: var(--heat-fg); background: hsl(var(--hue), var(--heat-s), var(--heat-l)); }
+.heat td.h.na { background: transparent; color: var(--muted); font-weight: 400; }
+.note { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+.note p { margin: 2px 0; }
+.legend { font-size: 11.5px; color: var(--muted); margin-top: 8px; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.legend b { color: var(--fg); font-weight: 600; }
+.empty { padding: 16px 8px; color: var(--muted); text-align: left; }
+
+details.box > summary { cursor: pointer; font-weight: 600; font-size: 14.5px; list-style-position: inside; }
+details.box > summary small { font-weight: 400; font-size: 11.5px; color: var(--muted); margin-left: 6px; }
+.arch-member { margin-top: 14px; }
+td.nc { color: var(--err-fg); cursor: help; }
+.arch-member h3 { font-size: 13.5px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
+.arch-member h3 small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.foot { font-size: 11.5px; color: var(--muted); }
+.foot p { margin: 2px 0; }
+@media (max-width: 640px) {
+  .wrap { padding: 14px 16px 24px; }
+  .box { padding: 12px; }
+  .row { flex-direction: column; gap: 4px; }
+  .lab { width: auto; padding-top: 0; }
+  th, td { padding: 6px 6px; }
+  .pod .v { font-size: 20px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>NIST 워터마크 내부 벤치 리더보드</h1>
+      <div class="sub" id="sub">불러오는 중…</div>
+    </div>
+    <span id="badge"></span>
+  </div>
+
+  <div class="box ctl" aria-label="보기 설정">
+    <div class="row"><span class="lab" id="lab-grp">비트 조합</span><div class="chips" id="grp" role="group" aria-labelledby="lab-grp"></div></div>
+    <div class="row"><span class="lab" id="lab-met">정렬 기준</span><div class="chips" id="met" role="group" aria-labelledby="lab-met"></div></div>
+    <div class="row"><span class="lab" id="lab-who">제출자</span><div class="chips" id="who" role="group" aria-labelledby="lab-who"></div></div>
+  </div>
+
+  <div class="podium" id="podium"></div>
+
+  <div class="box">
+    <h2><span id="ttl">전체 제출</span><small>열 이름을 눌러도 정렬이 바뀌어요</small></h2>
+    <div class="scroll" id="board"></div>
+    <div class="note" id="board-note"></div>
+  </div>
+
+  <div class="box">
+    <h2><span>공격 그룹별 TPR (어디에 약한지)</span><small>위 표와 같은 제출, 같은 순서 · 칸 = TPR@1%FPR (%)</small></h2>
+    <div class="scroll" id="heat"></div>
+    <div class="legend" id="heat-legend"></div>
+  </div>
+
+  <details class="box" id="archive">
+    <summary>전체 기록<small id="archive-sum">지금까지 올라온 제출 모두 (비교 불가 포함)</small></summary>
+    <div id="archive-body"></div>
+  </details>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var SCHEMA = 'nist_bench_leaderboard_v1';
+  var MEMBER_COLORS = 8;                 // --m1 .. --m8
+  var BAR_MIN = 0.90, BAR_MAX = 1.00;    // TPR 막대의 고정 구간
+  var HEAT_LO = 0.90, HEAT_HI = 0.99;    // 빨강 ≤90%, 초록 ≥99%
+  var GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+  var PAYLOAD_ORDER = ['0/64/256', '0/64', '0/256', '64/256', '0', '64', '256'];
+  var state = { data: null, grp: null, met: 'tpr', who: {} };
+  var FILE_RE = /^submissions\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json$/;
+
+  // ---------------------------------------------------------------- helpers
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function pct(v, d) { return isNum(v) ? (v * 100).toFixed(d == null ? 2 : d) + '%' : '—'; }
+  function fix(v, d) { return isNum(v) ? v.toFixed(d) : '—'; }
+  function key(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
+  function timeOf(iso) { var t = Date.parse(iso || ''); return isNaN(t) ? 0 : t; }
+  function byName(a, b) { a = key(a); b = key(b); return a < b ? -1 : a > b ? 1 : 0; }
+
+  var dateFmt = null;
+  try {
+    dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  } catch (err) { dateFmt = null; }
+  function when(iso) {               // "2026-12-17 10:30" (서울)
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    if (dateFmt) return dateFmt.format(d);
+    return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  function shortDay(iso) { var s = when(iso); return s === '—' ? s : s.slice(5, 10); }   // "12-17"
+  function payloadLabel(p) {
+    var parts = String(p).split('/');
+    return parts.length > 1 ? parts.join(' / ') : p + '만';
+  }
+  function payloadRank(p) { var i = PAYLOAD_ORDER.indexOf(p); return i < 0 ? 99 : i; }
+
+  // ---------------------------------------------------------------- submitter (GitHub login)
+  function memberColor(name) {       // 아이디 해시 → 고정 색
+    var k = key(name), h = 2166136261;
+    for (var i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return 'var(--m' + (h % MEMBER_COLORS + 1) + ')';
+  }
+  function isLogin(name) { return GH_LOGIN.test(String(name || '')); }
+  function avatar(name, large) {
+    var a = el('span', 'av' + (large ? ' lg' : ''), String(name || '?').charAt(0).toUpperCase());
+    a.style.setProperty('--mc', memberColor(name));
+    a.setAttribute('aria-hidden', 'true');
+    if (isLogin(name)) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.src = 'https://github.com/' + encodeURIComponent(name) + '.png?size=40';
+      img.addEventListener('error', function () { if (img.parentNode) img.parentNode.removeChild(img); });
+      a.appendChild(img);
+    }
+    return a;
+  }
+  function nameNode(name, link) {
+    if (link && isLogin(name)) {
+      var a = el('a', null, name);
+      a.href = 'https://github.com/' + encodeURIComponent(name);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.title = 'GitHub: ' + name;
+      return a;
+    }
+    return el('span', 'nm', name);
+  }
+  function who(name, link, large) {
+    var s = el('span', 'who');
+    s.appendChild(avatar(name, large));
+    s.appendChild(nameNode(name, link));
+    return s;
+  }
+
+  // ---------------------------------------------------------------- metrics
+  // hi: true = 높을수록 좋다. rank: false = 정렬 기준으로 고를 수 없다 (FPR 은 1% 근처가 정상).
+  var BASE_METRICS = [
+    { k: 'tpr', t: 'TPR@1%FPR', hi: true, f: function (v) { return pct(v); }, always: true },
+    { k: 'auc', t: 'AUC', hi: true, f: function (v) { return fix(v, 4); }, always: true },
+    { k: 'fpr', t: 'FPR', hi: false, f: function (v) { return pct(v); }, rank: false, always: true },
+    { k: 'ber_64', t: 'BER 64', hi: false, f: function (v) { return pct(v); } },
+    { k: 'ber_256', t: 'BER 256', hi: false, f: function (v) { return pct(v); } },
+    { k: 'exact_64', t: '완전복원 64', hi: true, f: function (v) { return pct(v, 1); } },
+    { k: 'exact_256', t: '완전복원 256', hi: true, f: function (v) { return pct(v, 1); } },
+    { k: 'psnr', t: 'PSNR', hi: true, f: function (v) { return fix(v, 2); }, always: true },
+    { k: 'ssim', t: 'SSIM', hi: true, f: function (v) { return fix(v, 4); }, always: true }
+  ];
+  function attackGroups() {
+    var g = state.data && state.data.attack_groups;
+    if (Array.isArray(g) && g.length) return g;
+    return 'ABCDEFGH'.split('').map(function (k) { return { key: k, short: k, name: k }; });
+  }
+  function groupTpr(r, g) { return r.groups && r.groups[g] && isNum(r.groups[g].tpr) ? r.groups[g].tpr : null; }
+  function allMetrics() {
+    return BASE_METRICS.concat(attackGroups().map(function (g) {
+      return { k: 'atk_' + g.key, t: g.key + ' ' + (g.short || g.name) + ' TPR', chip: g.key + ' ' + (g.short || ''),
+        hi: true, attack: g.key, f: function (v) { return pct(v, 1); } };
+    }));
+  }
+  function metric(k) {
+    var all = allMetrics();
+    for (var i = 0; i < all.length; i++) if (all[i].k === k) return all[i];
+    return all[0];
+  }
+  function val(r, m) { return m.attack ? groupTpr(r, m.attack) : (isNum(r[m.k]) ? r[m.k] : null); }
+
+  // ---------------------------------------------------------------- data selection
+  function runs() { return Array.isArray(state.data.runs) ? state.data.runs : []; }
+  function groupRuns() { return runs().filter(function (r) { return r.payloads === state.grp; }); }
+  function groupsPresent() {
+    var seen = {};
+    runs().forEach(function (r) { seen[r.payloads] = true; });
+    return Object.keys(seen).sort(function (a, b) { return payloadRank(a) - payloadRank(b) || (a < b ? -1 : a > b ? 1 : 0); });
+  }
+  function submitters() {            // 비교 가능한 제출이 있는 사람, 가나다순
+    var seen = {}, out = [];
+    runs().forEach(function (r) { if (!seen[key(r.member)]) { seen[key(r.member)] = true; out.push(r.member); } });
+    return out.sort(byName);
+  }
+  function filterOn() { return Object.keys(state.who).some(function (k) { return state.who[k]; }); }
+  function chosen() { return submitters().filter(function (n) { return state.who[key(n)]; }); }
+  function metricsAvailable(list) {
+    return allMetrics().filter(function (m) {
+      if (m.always) return true;
+      return list.some(function (r) { return isNum(val(r, m)); });
+    });
+  }
+  // 기본 정렬: TPR 높은 순 → AUC 높은 순 → 평균 BER 낮은 순 → 최근 제출 순. 다른 기준을 고르면 그 값으로 먼저 정렬한다.
+  function cmpDefault(a, b) {
+    function d(x, y) { return (isNum(y) ? y : -Infinity) - (isNum(x) ? x : -Infinity); }
+    function u(x, y) { return (isNum(x) ? x : Infinity) - (isNum(y) ? y : Infinity); }
+    return d(a.tpr, b.tpr) || d(a.auc, b.auc) || u(a.mean_ber, b.mean_ber) || (timeOf(b.submitted) - timeOf(a.submitted));
+  }
+  function ranked() {
+    var m = metric(state.met), on = filterOn();
+    var list = groupRuns().filter(function (r) { return !on || state.who[key(r.member)]; });
+    var has = list.filter(function (r) { return isNum(val(r, m)); });
+    has.sort(function (a, b) {
+      var x = val(a, m), y = val(b, m);
+      return (m.hi ? y - x : x - y) || cmpDefault(a, b);
+    });
+    return { rows: has, missing: list.length - has.length, metric: m };
+  }
+
+  // ---------------------------------------------------------------- controls
+  function chip(content, pressed, onClick, extraClass) {
+    var b = el('button', 'chip' + (extraClass ? ' ' + extraClass : ''));
+    b.type = 'button';
+    if (pressed != null) b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    if (typeof content === 'string') b.textContent = content; else b.appendChild(content);
+    b.addEventListener('click', function () { onClick(); draw(); });
+    return b;
+  }
+  function renderControls() {
+    var g = $('grp'); clear(g);
+    var groups = groupsPresent();
+    if (!groups.length) g.appendChild(el('span', 'none', '아직 없음'));
+    groups.forEach(function (p) {
+      g.appendChild(chip(payloadLabel(p), p === state.grp, function () { state.grp = p; }));
+    });
+
+    var mt = $('met'); clear(mt);
+    var avail = metricsAvailable(groupRuns()).filter(function (m) { return m.rank !== false; });
+    var sepDone = false;
+    avail.forEach(function (m) {
+      if (m.attack && !sepDone) { mt.appendChild(el('span', 'sep', '공격 그룹 TPR:')); sepDone = true; }
+      var c = chip(m.chip || m.t, m.k === state.met, function () { state.met = m.k; });
+      c.title = m.t + (m.hi ? ' (높을수록 좋음)' : ' (낮을수록 좋음)');
+      mt.appendChild(c);
+    });
+
+    var w = $('who'); clear(w);
+    var names = submitters();
+    if (!names.length) w.appendChild(el('span', 'none', '아직 없음'));
+    names.forEach(function (n) {
+      var c = chip(who(n, false), !!state.who[key(n)], function () { state.who[key(n)] = !state.who[key(n)]; }, 'who');
+      c.title = n + ' 의 제출만 보기 (여러 명 고를 수 있어요)';
+      w.appendChild(c);
+    });
+    if (names.length) {
+      var clr = chip('필터 해제', null, function () { state.who = {}; }, 'ghost');
+      clr.disabled = !filterOn();
+      w.appendChild(clr);
+    }
+  }
+
+  // ---------------------------------------------------------------- podium + table
+  function rankBadge(i) { return el('span', 'rk' + (i < 3 ? ' g' + (i + 1) : ''), i + 1); }
+  function methodCell(r) {
+    var td = el('td', 'l meth', r.method || '—');
+    var bits = ['run_id ' + (r.run_id || '—')];
+    if (r.mode) bits.push('모드 ' + r.mode);
+    if (isNum(r.n_images)) bits.push('이미지 ' + r.n_images + '장');
+    if (r.kit_version) bits.push('kit ' + r.kit_version);
+    td.title = bits.join(' · ');
+    return td;
+  }
+  function tprContent(v) {
+    var wrap = el('span', 'tpr');
+    var bar = el('span', 'bar'), fill = el('i');
+    var w = isNum(v) ? Math.max(0, Math.min(1, (v - BAR_MIN) / (BAR_MAX - BAR_MIN))) : 0;
+    fill.style.width = (w * 100).toFixed(1) + '%';
+    bar.appendChild(fill);
+    wrap.appendChild(bar);
+    wrap.appendChild(el('span', null, pct(v)));
+    return wrap;
+  }
+
+  function renderPodium(res) {
+    var p = $('podium'); clear(p);
+    res.rows.slice(0, 3).forEach(function (r, i) {
+      var c = el('div', 'pod');
+      c.appendChild(el('span', 'r g' + (i + 1), (i + 1) + '위'));
+      var n = el('div', 'n'); n.appendChild(who(r.member, true, true)); c.appendChild(n);
+      c.appendChild(el('div', 'v', res.metric.f(val(r, res.metric))));
+      var s = el('div', 's', r.method || '—'); s.title = (r.method || '') + ' · run_id ' + (r.run_id || '—'); c.appendChild(s);
+      p.appendChild(c);
+    });
+  }
+
+  function renderTable(res) {
+    var box = $('board'); clear(box);
+    var m = res.metric;
+    var title = '전체 제출 ' + res.rows.length + '개 · ' + m.t + ' 순';
+    if (state.grp) title += ' · ' + state.grp + ' 비트';
+    if (filterOn()) title += ' · 필터: ' + chosen().join(', ');
+    $('ttl').textContent = title;
+    var note = $('board-note'); clear(note);
+    note.appendChild(el('p', null, m.t + ': ' + (m.hi ? '높을수록 좋아요.' : '낮을수록 좋아요.') +
+      ' 기본 정렬은 TPR@1%FPR 높은 순 (같으면 AUC 높은 순 → 평균 BER 낮은 순). 종합 점수는 따로 없어요.'));
+    note.appendChild(el('p', null, 'FPR 은 1% 근처가 정상이라 정렬 기준에서 뺐어요. TPR 막대는 ' + BAR_MIN * 100 + '%~' + BAR_MAX * 100 +
+      '% 고정 구간이에요 (' + BAR_MIN * 100 + '% 이하는 빈 막대).'));
+    if (res.missing) note.appendChild(el('p', null, '이 기준 값이 없는 제출 ' + res.missing + '개는 표에서 빠졌어요.'));
+    if (!groupRuns().length) {
+      box.appendChild(el('div', 'empty', state.grp ? '이 비트 조합에는 아직 비교 가능한 제출이 없어요.' :
+        '아직 비교 가능한 제출이 없어요. 키트로 평가한 뒤 python scripts/submit_result.py --run_dir runs/<이름> --github <GitHub 아이디> --push 로 올리면 몇 분 뒤 여기에 보여요.'));
+      return;
+    }
+    if (!res.rows.length) { box.appendChild(el('div', 'empty', '고른 제출자의 제출이 이 비트 조합에는 없어요. "필터 해제"를 누르면 모두 보여요.')); return; }
+    var cols = metricsAvailable(groupRuns()).filter(function (x) { return !x.attack || x.k === m.k; });
+    var table = el('table'), thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', 'l', '#'));
+    hr.appendChild(el('th', 'l', '제출자'));
+    hr.appendChild(el('th', 'l', '방법'));
+    cols.forEach(function (c) {
+      var th = el('th', c.k === m.k ? 'sel' : null);
+      th.setAttribute('scope', 'col');
+      var label = c.t + (c.k === m.k ? (c.hi ? ' ↓' : ' ↑') : '');
+      if (c.rank === false) { th.textContent = label; th.title = '정렬 기준 아님 (1% 근처가 정상)'; }
+      else {
+        var b = el('button', null, label);
+        b.type = 'button';
+        b.title = c.t + ' 기준으로 정렬 (' + (c.hi ? '높을수록 좋음' : '낮을수록 좋음') + ')';
+        b.addEventListener('click', function () { state.met = c.k; draw(); });
+        th.appendChild(b);
+      }
+      if (c.k === m.k) th.setAttribute('aria-sort', c.hi ? 'descending' : 'ascending');
+      hr.appendChild(th);
+    });
+    hr.appendChild(el('th', null, '날짜'));
+    thead.appendChild(hr); table.appendChild(thead);
+    var tbody = el('tbody');
+    res.rows.forEach(function (r, i) {
+      var tr = el('tr');
+      var tdr = el('td', 'l'); tdr.appendChild(rankBadge(i)); tr.appendChild(tdr);
+      var tdw = el('td', 'l'); tdw.appendChild(who(r.member, true)); tr.appendChild(tdw);
+      tr.appendChild(methodCell(r));
+      cols.forEach(function (c) {
+        var td = el('td', c.k === m.k ? 'sel' : null);
+        if (c.k === 'tpr') td.appendChild(tprContent(r.tpr)); else td.textContent = c.f(val(r, c));
+        tr.appendChild(td);
+      });
+      var dt = el('td', null, shortDay(r.submitted)); dt.title = when(r.submitted); tr.appendChild(dt);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    box.appendChild(table);
+  }
+
+  // ---------------------------------------------------------------- attack heat table
+  function heatHue(v) { return Math.round(Math.max(0, Math.min(1, (v - HEAT_LO) / (HEAT_HI - HEAT_LO))) * 120); }
+  function heatText(v) { if (!isNum(v)) return '—'; var x = v * 100; return x >= 99.995 ? '100' : x.toFixed(1); }
+  function renderHeat(res) {
+    var box = $('heat'); clear(box);
+    var groups = attackGroups();
+    var legend = $('heat-legend'); clear(legend);
+    legend.appendChild(el('span', null, '색: 초록 = 잘 버팀 (99%↑) · 노랑 = 보통 · 빨강 = 약함 (90%↓)'));
+    groups.forEach(function (g) {
+      var s = el('span'); s.appendChild(el('b', null, g.key)); s.appendChild(document.createTextNode(' ' + g.name)); legend.appendChild(s);
+    });
+    if (!res.rows.length) { box.appendChild(el('div', 'empty', '보여 줄 제출이 없어요.')); return; }
+    var table = el('table', 'heat'), thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', 'l', '#'));
+    hr.appendChild(el('th', 'l', '제출자 · 방법'));
+    groups.forEach(function (g) { var th = el('th', null, g.key + ' ' + (g.short || '')); th.title = g.name; hr.appendChild(th); });
+    thead.appendChild(hr); table.appendChild(thead);
+    var tbody = el('tbody');
+    res.rows.forEach(function (r, i) {
+      var tr = el('tr');
+      var tdr = el('td', 'l'); tdr.appendChild(rankBadge(i)); tr.appendChild(tdr);
+      var first = el('td', 'l'), w = who(r.member, true);
+      w.appendChild(el('span', null, '·'));
+      w.appendChild(el('span', 'meth', r.method || '—'));
+      first.appendChild(w); tr.appendChild(first);
+      groups.forEach(function (g) {
+        var v = groupTpr(r, g.key);
+        var td = el('td', 'h' + (isNum(v) ? '' : ' na'), heatText(v));
+        if (isNum(v)) td.style.setProperty('--hue', String(heatHue(v)));
+        td.title = g.key + ' ' + g.name + ': ' + pct(v);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    box.appendChild(table);
+  }
+
+  // ---------------------------------------------------------------- archive (전체 기록)
+  function fileLink(file) {
+    if (!file || !FILE_RE.test(file)) return null;
+    var link = el('a', null, 'JSON');
+    link.href = file;
+    link.title = file;
+    return link;
+  }
+  function renderArchive() {
+    var body = $('archive-body'); clear(body);
+    var list = Array.isArray(state.data.archive) ? state.data.archive.slice() : [];
+    var nc = list.filter(function (r) { return !r.comparable; }).length;
+    $('archive-sum').textContent = '지금까지 올라온 제출 ' + list.length + '개' + (nc ? ' (비교 불가 ' + nc + '개 포함)' : '') +
+      ' · 원본은 저장소의 submissions/ 폴더';
+    if (!list.length) { body.appendChild(el('div', 'empty', '아직 올라온 제출이 없어요.')); return; }
+    list.sort(function (x, y) { return timeOf(y.submitted) - timeOf(x.submitted); });
+    var byMember = {}, order = [];
+    list.forEach(function (r) {
+      var k = key(r.member);
+      if (!(k in byMember)) { byMember[k] = { name: r.member, rows: [] }; order.push(k); }
+      byMember[k].rows.push(r);
+    });
+    order.sort(function (a2, b2) { return byName(byMember[a2].name, byMember[b2].name); });
+    order.forEach(function (k) {
+      var g = byMember[k];
+      var sec = el('div', 'arch-member');
+      var h = el('h3'); h.appendChild(who(g.name, true, true)); h.appendChild(el('small', null, g.rows.length + '개'));
+      sec.appendChild(h);
+      var sc = el('div', 'scroll'), table = el('table'), thead = el('thead'), hr = el('tr');
+      [['제출 시각', 'l'], ['비트 조합', 'l'], ['방법', 'l'], ['run_id', 'l'], ['비교', 'l'], ['TPR@1%FPR'], ['AUC'], ['PSNR'], ['원본', 'l']].forEach(function (c) {
+        hr.appendChild(el('th', c[1] || null, c[0]));
+      });
+      thead.appendChild(hr); table.appendChild(thead);
+      var tbody = el('tbody');
+      g.rows.forEach(function (r) {
+        var tr = el('tr');
+        tr.appendChild(el('td', 'l', when(r.submitted)));
+        tr.appendChild(el('td', 'l', r.payloads || '—'));
+        tr.appendChild(el('td', 'l meth', r.method || '—'));
+        tr.appendChild(el('td', 'l meth', r.run_id || '—'));
+        var cmp = el('td', 'l', r.comparable ? '가능' : '불가');
+        if (!r.comparable) {
+          cmp.className = 'l nc';
+          cmp.title = (Array.isArray(r.reasons) && r.reasons.length ? r.reasons.join('\n') : '비교 불가');
+        }
+        tr.appendChild(cmp);
+        tr.appendChild(el('td', null, pct(r.tpr)));
+        tr.appendChild(el('td', null, fix(r.auc, 4)));
+        tr.appendChild(el('td', null, fix(r.psnr, 2)));
+        var tl = el('td', 'l'), link = fileLink(r.file);
+        if (link) tl.appendChild(link); else tl.textContent = '—';
+        tr.appendChild(tl);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody); sc.appendChild(table); sec.appendChild(sc); body.appendChild(sec);
+    });
+  }
+
+  // ---------------------------------------------------------------- header / footer / main
+  function renderHeader(d) {
+    var bits = ['키트 ' + (d.kit_version || '—'), '공격 ' + (d.spec_version || '—')];
+    if (d.score_version) bits.push('채점 ' + d.score_version);
+    bits.push('마지막 갱신 ' + (d.generated_at ? when(d.generated_at) : '—'));
+    $('sub').textContent = bits.join(' · ');
+    var badge = $('badge'); clear(badge);
+    if (d.sample) badge.appendChild(el('span', 'badge', '예시 데이터 — 실제 결과가 아니에요'));
+  }
+  function renderFoot(d) {
+    var f = $('foot'); clear(f);
+    var c = d.counts || {};
+    var nc = isNum(c.not_comparable_runs) ? c.not_comparable_runs : 0;
+    f.appendChild(el('p', null, '순위에는 비교 가능한(comparable) 제출만 들어가요' +
+      (nc ? ' (비교 불가 제출 ' + nc + '개는 「전체 기록」에만 있어요)' : '') +
+      '. 비트 조합이 다르면 서로 비교하지 않아요. 제출자 이름은 GitHub 아이디예요.'));
+    f.appendChild(el('p', null, 'TPR@1%FPR = 원본을 잘못 잡는 비율을 1%로 맞춘 뒤 워터마크 이미지를 찾은 비율 (공격 그룹 A~H 같은 무게).'));
+    var p = el('p', null, '모든 제출의 원본 JSON 은 저장소의 submissions/ 폴더에 있어요 (git 기록이 곧 제출 기록). ');
+    if (typeof d.repo === 'string' && /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(d.repo)) {
+      var a = el('a', null, '저장소 열기');
+      a.href = 'https://github.com/' + d.repo;
+      a.target = '_blank'; a.rel = 'noopener noreferrer';
+      p.appendChild(a);
+      p.appendChild(document.createTextNode(' · '));
+    }
+    var csvLink = el('a', null, '표 내려받기 (results.csv)');
+    csvLink.href = 'data/results.csv';
+    p.appendChild(csvLink);
+    f.appendChild(p);
+  }
+
+  function draw() {
+    var groups = groupsPresent();
+    if (groups.indexOf(state.grp) < 0) state.grp = groups.length ? groups[0] : null;
+    var avail = metricsAvailable(groupRuns()).filter(function (m) { return m.rank !== false; });
+    if (!avail.some(function (m) { return m.k === state.met; })) state.met = 'tpr';
+    renderControls();
+    var res = ranked();
+    renderPodium(res);
+    renderTable(res);
+    renderHeat(res);
+  }
+
+  function render(d) {
+    if (!d || typeof d !== 'object' || d.schema !== SCHEMA) throw new Error('데이터 형식이 달라요 (schema ' + (d && d.schema) + ')');
+    state.data = d;
+    state.who = {};
+    renderHeader(d);
+    renderFoot(d);
+    draw();
+    renderArchive();
+    document.documentElement.setAttribute('data-render', 'ok');
+  }
+
+  function fail(message) {
+    $('sub').textContent = '데이터를 불러오지 못했어요: ' + message;
+    var badge = $('badge'); clear(badge);
+    badge.appendChild(el('span', 'badge err', '오류'));
+    document.documentElement.setAttribute('data-render', 'error');
+  }
+
+  window.addEventListener('error', function (ev) {
+    if (ev && ev.target && ev.target.tagName === 'IMG') return;   // 프로필 사진 실패는 오류가 아니다
+    document.documentElement.setAttribute('data-js-error', String(ev.message || 'error'));
+  });
+  if (!window.fetch) { fail('이 브라우저는 fetch 를 지원하지 않아요'); return; }
+  fetch('data/leaderboard.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (res) { if (!res.ok) throw new Error('data/leaderboard.json HTTP ' + res.status); return res.json(); })
+    .then(function (d) { render(d); if (/[?&]archive=1/.test(location.search)) $('archive').open = true; })
+    .catch(function (err) { fail(err.message || String(err)); });
+})();
+</script>
+</body>
+</html>

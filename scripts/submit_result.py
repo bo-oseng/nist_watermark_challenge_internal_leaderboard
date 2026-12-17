@@ -1,0 +1,421 @@
+"""Turn one scored run into a team submission file in this git repo (kit v1.2). Standard library only.
+
+Usage (from the kit folder = your clone of the team repo):
+    python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디> --dry_run   # show only
+    python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디>             # write the file
+    python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디> --push      # write + commit + push
+    NIST_BENCH_GITHUB=<GitHub 아이디> python scripts/submit_result.py --run_dir runs/<name>    # login from the env
+
+Reads   <run_dir>/summary.json (written by score.py; the source of truth), <run_dir>/meta.json,
+        <run_dir>/per_setting.csv (only when summary.json has no by_category), <run_dir>/inputs/instructions.xml.
+Writes  submissions/<GitHub 아이디>/<run_id>.json in the git repo (default: the repo this kit is in; --repo DIR for
+        another clone). Public fields only: numbers, run_id, method name, and the SHA-256 of summary.json.
+        No GPU name, no paths, no notes. Then prints (or with --push runs) git add / commit / push.
+        GitHub Actions checks the file and rebuilds the web leaderboard. Not comparable runs may be submitted too:
+        they appear in the "전체 기록" list only, never in the ranking.
+
+한국어 요약: 채점이 끝난 결과 폴더 하나를 submissions/<내 GitHub 아이디>/<run_id>.json 파일로 만든다.
+--github (또는 환경 변수 NIST_BENCH_GITHUB) 는 꼭 준다. --push 를 주면 git commit, push 까지 한다.
+이 컴퓨터에서 push 가 안 되면 그 파일 하나를 push 되는 다른 clone 의 같은 위치로 복사해서 올린다.
+이 파일은 보호된 파일이다. 고치지 않는다.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+KIT_ROOT = Path(__file__).resolve().parents[1]
+ENV_GITHUB = "NIST_BENCH_GITHUB"
+TOOL = "submit_result.py kit 1.2 (git)"
+CATEGORIES = ("A", "B", "C", "D", "E", "F", "G", "H")
+LEVELS = ("clean", "L1", "L2", "L3", "ICIP", "diag", "ext")
+GROUPS = CATEGORIES + LEVELS
+MAX_METHOD = 120
+MAX_TEXT = 300
+# An absolute path (/x/y, ~/x/y, C:\x\y) inside a reason text: replaced, the file is public.
+PATH_RE = re.compile(r"(?<![\w.])(?:~|[A-Za-z]:)?[/\\](?:[^\s,()'\"]+[/\\])+[^\s,()'\"]*")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import submissions as subs  # noqa: E402 - same scripts/ folder, standard library only
+
+try:
+    import kit_integrity as _ki  # same scripts/ folder; optional
+except Exception:  # noqa: BLE001 - submit works without it
+    _ki = None
+
+
+class SubmitError(Exception):
+    """A problem the user can fix. The message is shown as is (Korean)."""
+
+
+# --------------------------------------------------------------------------------------------------
+# small helpers
+# --------------------------------------------------------------------------------------------------
+def _num(value) -> float | None:
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _mean(values) -> float | None:
+    vals = [v for v in (_num(x) for x in values) if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _pct(v) -> str:
+    v = _num(v)
+    return "-" if v is None else f"{v * 100:.2f}%"
+
+
+def _fix(v, digits: int = 4) -> str:
+    v = _num(v)
+    return "-" if v is None else f"{v:.{digits}f}"
+
+
+def _clean_text(text: str, limit: int) -> str:
+    return re.sub(r"[\x00-\x1f\x7f]", " ", str(text)).strip()[:limit]
+
+
+# --------------------------------------------------------------------------------------------------
+# reading the run
+# --------------------------------------------------------------------------------------------------
+def _expected_images(run_dir: Path, lengths: list[int]) -> int | None:
+    """Distinct originals in the run's instructions.xml for the evaluated payload lengths."""
+    if _ki is None:
+        return None
+    try:
+        topics = _ki.instruction_topics(run_dir / "inputs" / "instructions.xml")
+    except Exception:  # noqa: BLE001 - missing or unreadable: unknown
+        return None
+    images = {image for length, image in topics.values() if not lengths or length in lengths}
+    return len(images) or None
+
+
+def _groups_from_summary(summary: dict) -> dict:
+    out = {}
+    cats, levels = summary.get("by_category") or {}, summary.get("by_level") or {}
+    for g in GROUPS:
+        d = cats.get(g) if g in CATEGORIES else levels.get(g)
+        if d:
+            out[g] = {"tpr": _num(d.get("tpr_at_1pct_fpr")), "ber": _num(d.get("ber_detected"))}
+    return out
+
+
+def _groups_from_csv(path: Path) -> dict:
+    """Fallback: per_setting.csv aggregated like score.py (setting -> attack mean -> category mean)."""
+    if not path.is_file():
+        return {}
+    by_cat: dict = {}
+    by_level: dict = {}
+    with path.open(newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            grp, cat, level = row.get("group"), row.get("cat"), row.get("level")
+            vals = (_num(row.get("tpr_at_1pct_fpr")), _num(row.get("ber_detected")))
+            if grp == "main" and cat in CATEGORIES:
+                by_cat.setdefault(cat, {}).setdefault(row.get("attack_id"), []).append(vals)
+                if level in LEVELS:
+                    by_level.setdefault(level, []).append(vals)
+            elif grp in ("clean", "diag", "ext"):
+                by_level.setdefault(grp, []).append(vals)
+    out = {}
+    for cat, attacks in by_cat.items():
+        att = [(_mean(v[0] for v in s), _mean(v[1] for v in s)) for s in attacks.values()]
+        out[cat] = {"tpr": _mean(a[0] for a in att), "ber": _mean(a[1] for a in att)}
+    for level, s in by_level.items():
+        out[level] = {"tpr": _mean(v[0] for v in s), "ber": _mean(v[1] for v in s)}
+    return {g: out[g] for g in GROUPS if g in out}
+
+
+def comparability(summary: dict, meta: dict, run_dir: Path, n_images, n_expected) -> tuple[bool, list, list]:
+    """(comparable, reasons it is not, extra notes). summary.json comes first; checks only add reasons."""
+    reasons: list[str] = []
+    notes: list[str] = []
+    ki = summary.get("kit_integrity") or meta.get("kit_integrity")
+    for w in summary.get("warnings") or []:
+        if "NOT COMPARABLE" in str(w):
+            reasons.append(str(w))
+    if ki and _ki is not None:
+        has_limit = any("--limit_imgs" in r for r in reasons)  # score.py already explains --limit_imgs
+        reasons += [w for w in _ki.warning_texts(ki)
+                    if "NOT COMPARABLE" in w and not (has_limit and "--limit_imgs" in w)]
+    if ki:
+        comparable = bool(_ki.is_comparable(ki)) if _ki is not None else bool(ki.get("comparable"))
+    else:
+        # Bench runs (made by the internal bench scripts, no kit_manifest.json): judge from options and spec.
+        notes.append("kit 무결성 기록 없음 (bench 스크립트 실행). 옵션·이미지 수·spec으로 비교 가능 여부를 정했다")
+        cli = meta.get("cli_args") if isinstance(meta.get("cli_args"), dict) else {}
+        if meta.get("limit_imgs") or cli.get("limit_imgs"):
+            reasons.append(f"--limit_imgs {meta.get('limit_imgs') or cli.get('limit_imgs')} (debug only)")
+        if cli.get("limit_settings"):
+            reasons.append(f"--limit_settings {cli.get('limit_settings')} (debug only)")
+        if cli.get("skip_fidelity") or not (summary.get("fidelity_overall") or {}).get("psnr"):
+            reasons.append("no fidelity numbers (--skip_fidelity)")
+        if cli.get("skip_validator"):
+            reasons.append("--skip_validator (official validator not run)")
+        if summary.get("val_set") not in ("nist_bench",):
+            reasons.append(f"val_set {summary.get('val_set')} (not nist_bench)")
+        if summary.get("spec_version") not in ("NIST_eval_v1",):
+            reasons.append(f"spec_version {summary.get('spec_version')}")
+        comparable = True
+    if summary.get("mode") not in ("main", "all"):
+        reasons.append(f"mode {summary.get('mode')} (only main/all are compared)")
+    cov = summary.get("image_coverage") or {}
+    subset = bool(meta.get("limit_imgs")) or (_ki is not None and _ki.debug_subset(ki, meta.get("limit_imgs")))
+    if cov.get("complete") is False and cov.get("message") and not subset:
+        reasons.append(cov["message"])
+    elif n_images is not None and n_expected and n_images < n_expected and not subset:
+        reasons.append(f"incomplete submission: {n_images} of {n_expected} images")
+    if summary.get("comparable") is False and not reasons:
+        reasons.append("summary.json: comparable = false")
+    seen, uniq = set(), []
+    for r in reasons:
+        key = PATH_RE.sub("<path>", r.replace(" (NOT COMPARABLE)", "")).strip()
+        key = _clean_text(key, MAX_TEXT)
+        if key not in seen:
+            seen.add(key)
+            uniq.append(key)
+    return comparable and not uniq, uniq[:20], notes
+
+
+def build_submission(run_dir: Path, github: str, method: str | None, run_id: str | None) -> tuple[dict, list[str]]:
+    """(submission dict in the file format of scripts/submissions.py, notes for the screen)."""
+    summary_path = run_dir / "summary.json"
+    if not summary_path.is_file():
+        raise SubmitError(f"{summary_path} 가 없다. 먼저 채점한다: python scripts/score.py {run_dir}")
+    raw = summary_path.read_bytes()
+    try:
+        summary = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SubmitError(f"{summary_path} 를 읽을 수 없다 ({exc}). 다시 채점한다: python scripts/score.py {run_dir}")
+    if not summary.get("overall_main_AH_equal_weight"):
+        raise SubmitError(f"{summary_path} 에 종합 점수(overall_main_AH_equal_weight)가 없다. "
+                          "본 평가(main 공격)가 들어간 실행만 올릴 수 있다.")
+    meta = summary.get("meta") or _read_json(run_dir / "meta.json")
+    ki = summary.get("kit_integrity") or meta.get("kit_integrity") or {}
+    ov = summary["overall_main_AH_equal_weight"]
+    by_len = summary.get("overall_by_payload_length") or ov.get("by_payload_length") or {}
+    lengths = sorted(int(x) for x in (meta.get("payload_lengths") or by_len.keys() or (0, 64, 256)))
+    fid = summary.get("fidelity_overall") or {}
+    n_images = summary.get("n_images", meta.get("n_images"))
+    cov = summary.get("image_coverage") or {}
+    n_expected = cov.get("n_images_expected") or _expected_images(run_dir, lengths)
+    comparable, reasons, notes = comparability(summary, meta, run_dir, n_images, n_expected)
+    adapter = meta.get("adapter_metadata") or {}
+    model = _clean_text(summary.get("model") or adapter.get("model") or "", MAX_TEXT)
+    run_id = run_id or run_dir.name
+    if not subs.RUN_ID_RE.match(run_id):
+        raise SubmitError(f"run_id {run_id!r} 는 파일 이름으로 쓸 수 없다 (영문·숫자·._- 만, 100자 이내). "
+                          "--run_id <새 이름> 으로 정한다.")
+
+    def plen(pl: int, key: str, fallback: str):
+        d = by_len.get(str(pl)) or {}
+        return _num(d.get(key) if key in d else ov.get(fallback))
+
+    metrics = {
+        "tpr": _num(ov.get("tpr_at_1pct_fpr")), "fpr": _num(ov.get("fpr")), "auc": _num(ov.get("auc_roc")),
+        "tau": _num(summary.get("global_threshold_tau")), "mean_ber": None,
+        "ber_64": plen(64, "ber_detected", "ber_64_detected") if 64 in lengths else None,
+        "ber_256": plen(256, "ber_detected", "ber_256_detected") if 256 in lengths else None,
+        "exact_64": plen(64, "exact_recovery", "exact_64_recovery") if 64 in lengths else None,
+        "exact_256": plen(256, "exact_recovery", "exact_256_recovery") if 256 in lengths else None,
+        "psnr": _num(fid.get("psnr")), "ssim": _num(fid.get("ssim")),
+        "lpips": _num(fid.get("lpips")), "r_lpips": _num(fid.get("r_lpips")),
+    }
+    metrics["mean_ber"] = _mean(v for v in (metrics["ber_64"], metrics["ber_256"]) if v is not None)
+    groups = _groups_from_summary(summary) or _groups_from_csv(run_dir / "per_setting.csv")
+    data = {
+        "schema": subs.SCHEMA,
+        "github": github,
+        "run_id": run_id,
+        "method": _clean_text(method or model or run_id, MAX_METHOD) or run_id,
+        "model": model,
+        "source": "kit" if ki else "bench",
+        "kit_version": str(ki.get("kit_version") or "bench") if ki else "bench",
+        "spec_version": str(summary.get("spec_version") or ""),
+        "score_version": str(summary.get("score_version") or ""),
+        "payloads": "/".join(str(x) for x in lengths),
+        "mode": str(summary.get("mode") or meta.get("mode") or "unknown"),
+        "val_set": str(summary.get("val_set") or meta.get("val_set") or "unknown")[:60],
+        "n_images": int(n_images) if n_images is not None else None,
+        "n_images_expected": int(n_expected) if n_expected else None,
+        "n_settings": summary.get("n_settings_evaluated") if isinstance(summary.get("n_settings_evaluated"), int)
+        else None,
+        "comparable": bool(comparable),
+        "not_comparable_reasons": reasons,
+        "metrics": metrics,
+        "groups": groups,
+        "run_time_utc": str(summary.get("timestamp_utc") or meta.get("timestamp_utc") or "")[:40],
+        "submitted_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "summary_sha256": hashlib.sha256(raw).hexdigest(),
+        "submit_tool": TOOL,
+    }
+    return data, notes + [str(w) for w in summary.get("warnings") or [] if "NOT COMPARABLE" not in str(w)]
+
+
+# --------------------------------------------------------------------------------------------------
+# git
+# --------------------------------------------------------------------------------------------------
+def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    try:
+        out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        raise SubmitError("git 명령이 없다. git 을 설치하거나, 파일을 git 이 되는 컴퓨터의 clone 으로 복사해서 올린다.")
+    if check and out.returncode != 0:
+        tail = "\n".join((out.stderr or out.stdout).strip().splitlines()[-6:])
+        raise SubmitError(f"git {' '.join(args)} 실패:\n{tail}")
+    return out
+
+
+def repo_root(start: Path) -> Path:
+    out = git(start, "rev-parse", "--show-toplevel", check=False)
+    if out.returncode != 0:
+        raise SubmitError(f"{start} 는 git 저장소가 아니다. 팀 저장소를 git clone 한 폴더에서 실행하거나 "
+                          "--repo <clone 폴더> 를 준다.")
+    return Path(out.stdout.strip()).resolve()
+
+
+def _same_except_time(a: dict, b: dict) -> bool:
+    strip = lambda d: {k: v for k, v in d.items() if k != "submitted_utc"}  # noqa: E731
+    return strip(a) == strip(b)
+
+
+def print_preview(data: dict, rel: str) -> None:
+    m = data["metrics"]
+    print("[제출 내용]")
+    print(f"  GitHub 아이디  {data['github']}")
+    print(f"  파일           {rel}")
+    print(f"  방법 이름      {data['method']}   (run_id {data['run_id']}, kit {data['kit_version']}, {data['source']})")
+    print(f"  비트 조합      {data['payloads']}   모드 {data['mode']}   이미지 {data['n_images']}"
+          f"{'/' + str(data['n_images_expected']) if data['n_images_expected'] else ''}")
+    print(f"  TPR@1%FPR {_pct(m['tpr'])}  FPR {_pct(m['fpr'])}  AUC {_fix(m['auc'])}  τ {_fix(m['tau'], 8)}")
+    print(f"  BER 64/256 {_pct(m['ber_64'])} / {_pct(m['ber_256'])}   "
+          f"완전복원 64/256 {_pct(m['exact_64'])} / {_pct(m['exact_256'])}")
+    print(f"  PSNR {_fix(m['psnr'], 2)} dB  SSIM {_fix(m['ssim'])}")
+    if data["comparable"]:
+        print("  비교 가능      예 (웹 리더보드 순위에 들어간다)")
+    else:
+        print("  비교 가능      아니오 (웹 리더보드의 '전체 기록'에만 보인다. 순위에는 안 들어간다)")
+        for reason in data["not_comparable_reasons"]:
+            print(f"    - {reason}")
+
+
+def push_commands(repo: Path, rel: str, message: str) -> list[list[str]]:
+    return [["git", "-C", str(repo), "add", "--", rel],
+            ["git", "-C", str(repo), "commit", "-m", message, "--", rel],
+            ["git", "-C", str(repo), "pull", "--rebase", "--autostash"],
+            ["git", "-C", str(repo), "push"]]
+
+
+def _shell(cmd: list[str]) -> str:
+    return " ".join(c if re.match(r"^[\w@%+=:,./-]+$", c) else "'" + c.replace("'", "'\"'\"'") + "'" for c in cmd)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--run_dir", type=Path, required=True, help="채점이 끝난 결과 폴더 (runs/<이름>)")
+    ap.add_argument("--github", default=None,
+                    help=f"내 GitHub 아이디 (폴더 이름이 된다). 없으면 환경 변수 {ENV_GITHUB}")
+    ap.add_argument("--method", default=None, help=f"방법 이름, {MAX_METHOD}자 이내 (기본: 모델 이름)")
+    ap.add_argument("--run_id", default=None, help="파일 이름으로 쓸 실행 이름 (기본: 결과 폴더 이름)")
+    ap.add_argument("--repo", type=Path, default=None, help="파일을 쓸 팀 저장소 clone (기본: 이 키트가 든 저장소)")
+    ap.add_argument("--replace", action="store_true", help="같은 run_id 의 내 제출 파일을 새 내용으로 바꾼다")
+    ap.add_argument("--push", action="store_true", help="파일을 쓴 뒤 git add, commit, pull --rebase, push 까지 한다")
+    ap.add_argument("--dry_run", action="store_true", help="파일 내용만 보여 주고 아무것도 쓰지 않는다")
+    args = ap.parse_args(argv)
+
+    login = (args.github or os.environ.get(ENV_GITHUB) or "").strip().lstrip("@")
+    try:
+        if not login:
+            raise SubmitError(f"GitHub 아이디가 없다. --github <아이디> 를 주거나 환경 변수 {ENV_GITHUB} 를 정한다.")
+        if not subs.GH_LOGIN_RE.match(login):
+            raise SubmitError(f"{login!r} 는 GitHub 아이디 형식이 아니다 (영문·숫자·하이픈, 39자 이내). "
+                              "github.com/<아이디> 의 <아이디> 를 그대로 쓴다.")
+        run_dir = args.run_dir.expanduser().resolve()
+        if not run_dir.is_dir():
+            raise SubmitError(f"결과 폴더가 없다: {run_dir}")
+        if args.method and len(args.method) > MAX_METHOD:
+            raise SubmitError(f"--method 가 너무 길다 ({len(args.method)}자, 최대 {MAX_METHOD}자).")
+        data, notes = build_submission(run_dir, login, args.method, args.run_id)
+        rel = f"{subs.SUBMISSIONS_DIR}/{login}/{data['run_id']}.json"
+        problems = subs.validate_submission(data, rel)
+        if problems:
+            raise SubmitError("제출 파일 검사에 걸렸다:\n" + "\n".join(f"  - {p}" for p in problems))
+        print_preview(data, rel)
+        for n in notes:
+            print(f"  참고: {n}")
+        if args.dry_run:
+            print(subs.dumps(data), end="")
+            print("[dry_run] 아무것도 쓰지 않았다.")
+            return 0
+
+        repo = repo_root((args.repo or KIT_ROOT).expanduser().resolve())
+        target = repo / rel
+        if target.is_file():
+            old, _ = subs.load_submission(target)
+            if isinstance(old, dict) and _same_except_time(old, data):
+                print(f"이미 같은 내용의 파일이 있다: {target} (바꾸지 않았다)")
+                data = old
+            elif not args.replace:
+                raise SubmitError(f"{rel} 가 이미 있다 (내용이 다르다). 바꾸려면 --replace 를 준다. "
+                                  "새 기록으로 남기려면 --run_id <다른 이름> 을 준다.")
+            else:
+                target.write_text(subs.dumps(data), encoding="utf-8", newline="\n")
+                print(f"바꿨다: {target}")
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(subs.dumps(data), encoding="utf-8", newline="\n")
+            print(f"썼다: {target}")
+
+        message = f"submit: {login}/{data['run_id']} (TPR {_pct(data['metrics']['tpr'])}, {data['payloads']})"
+        cmds = push_commands(repo, rel, message)
+        if not args.push:
+            print("\n다음 명령으로 올린다 (또는 --push 를 붙여 다시 실행한다):")
+            for c in cmds:
+                print("  " + _shell(c))
+            print("이 컴퓨터에서 push 가 안 되면: 위 파일 하나를 push 되는 컴퓨터의 clone 에 같은 경로"
+                  f" ({rel}) 로 복사한 뒤 거기서 add / commit / push 한다.")
+            return 0
+        status = git(repo, "status", "--porcelain", "--", rel).stdout.strip()
+        if not status:
+            print("커밋할 변경이 없다 (이미 커밋된 내용과 같다). push 만 한다.")
+            cmds = [cmds[2], cmds[3]]
+        for c in cmds:
+            print("$ " + _shell(c), flush=True)
+            out = git(repo, *c[3:], check=False)
+            if out.returncode != 0:
+                tail = "\n".join((out.stderr or out.stdout).strip().splitlines()[-8:])
+                raise SubmitError(
+                    f"{' '.join(c[3:5])} 가 실패했다:\n{tail}\n"
+                    "  - 인증 오류이면: 이 컴퓨터의 GitHub 로그인(https 토큰 또는 ssh 키)을 확인한다. 안 되면 파일 하나를 "
+                    "push 되는 컴퓨터의 clone 에 같은 경로로 복사해서 거기서 올린다.\n"
+                    "  - 'user.name' 오류이면: git config --global user.name / user.email 을 정한다.\n"
+                    "  - 이미 커밋은 됐을 수 있다. git status, git log -1 로 확인하고 git push 만 다시 한다.")
+    except SubmitError as exc:
+        print(f"제출 실패: {exc}", file=sys.stderr)
+        return 2
+    print("\n올렸다. GitHub Actions 가 파일을 검사하고 몇 분 안에 웹 리더보드를 다시 만든다.")
+    print("  리더보드: https://bo-oseng.github.io/nist_watermark_challenge_internal_leaderboard/")
+    print("  검사 결과: 저장소의 Actions 탭 (빨간 X 이면 그 로그에 이유가 있다)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

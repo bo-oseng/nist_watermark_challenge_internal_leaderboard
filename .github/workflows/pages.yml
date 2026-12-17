@@ -1,0 +1,76 @@
+# 제출 검사 + 웹 리더보드 배포.
+# 1) 바뀐 submissions/ 파일이 모두 push 한 사람(github.actor)의 폴더 안인지 본다. 저장소 주인은 예외.
+# 2) 모든 submissions/<GitHub 아이디>/<run_id>.json 을 검사한다 (형식, 값의 범위, 비교 가능 조건, 폴더 = github).
+# 3) kit_manifest.json 과 보호된 파일이 맞는지 본다.
+# 4) data/leaderboard.json, data/results.csv 를 만들어 site/index.html 과 함께 GitHub Pages 로 배포한다.
+# 봇은 아무것도 커밋하지 않는다 (만든 파일은 Pages 아티팩트에만 들어간다). pull request 는 검사만 한다.
+name: leaderboard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leaderboard-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  OWNER_LOGIN: bo-oseng            # 모든 제출 파일을 고칠 수 있는 사람 (저장소 주인)
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0           # push 전후 비교 (git diff) 에 필요
+
+      - name: 자기 폴더만 바꿨는지 검사
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ACTOR: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login || github.actor }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "수동 실행: 바뀐 파일 검사는 건너뛴다"
+            exit 0
+          fi
+          python3 scripts/submissions.py check-changes --base "$BASE" --head "$HEAD_SHA" --actor "$ACTOR" --owner "$OWNER_LOGIN"
+
+      - name: 제출 파일 검사
+        run: python3 scripts/submissions.py validate
+
+      - name: 키트 무결성 (kit_manifest.json)
+        run: python3 scripts/submissions.py check-kit
+
+      - name: 웹 리더보드 만들기
+        run: |
+          mkdir -p _site
+          cp site/index.html _site/index.html
+          cp -r submissions _site/submissions
+          python3 scripts/submissions.py build --out _site/data
+
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

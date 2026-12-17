@@ -1,0 +1,13 @@
+file_paths:
+  dataset_dir: "datasets"
+  clean_images: "datasets/unwatermarked"
+  output_dir: "datasets/watermarked"
+  corrupted_dir: "datasets/corrupted"
+  submission_xml: "inputs/submission.xml"
+
+evaluation:
+  payload_lengths: [32, 64, 128, 256]
+  embedder_run_result_keys: ["trainingData", "priority", "trained", "desc", "link", "model"]
+  embedder_topic_result_keys: ["topic", "elapsedTimeSec", "approach", "eval_diversity", "prompt"]
+  image_keys: ["filename", "approach", "payloadType", "payloadLength", "payloadValue", "comment", "filename_unwatermarked"]
+

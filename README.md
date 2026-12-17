@@ -1,0 +1,96 @@
+# NIST 워터마크 챌린지 — 팀 내부 벤치 키트와 리더보드
+
+NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하는 우리 팀의 **공용 평가 키트**와 **결과 리더보드**다.
+모두가 같은 이미지 200장, 같은 공격 180종, 같은 채점으로 평가한다. 그래서 서로의 점수를 바로 비교할 수 있다.
+
+- **웹 리더보드**: https://bo-oseng.github.io/nist_watermark_challenge_internal_leaderboard/
+- 키트 버전 1.2 (공격 명세 `NIST_eval_v1`, 채점 `score_v2`). 쉬운 안내: [`사용법.md`](사용법.md). 세부 규칙: [`참고서.md`](참고서.md).
+  디코더 쓰는 법: [`디코더_작성_가이드.md`](디코더_작성_가이드.md). AI 코딩 도구 규칙: [`AGENTS.md`](AGENTS.md).
+- 공개 저장소다. 제출 파일(점수, run_id, 방법 이름, GitHub 아이디)은 누구나 볼 수 있다.
+
+## 빠른 시작
+
+```bash
+# 1. 받기 (Linux, Python 3.10+, GPU)
+git clone https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard.git
+cd nist_watermark_challenge_internal_leaderboard
+pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements.txt
+
+# 2. 평가용 이미지 (val 200장, 약 580 MB). 학습용 train 까지 받으려면 --val_only 를 뺀다 (약 4.6 GB 더)
+python scripts/download_data.py --val_only
+python scripts/self_check.py                      # FAIL 줄이 없으면 된다
+
+# 3. 임베딩 + 공격 + 채점 (내 어댑터 파일 하나. 템플릿: scripts/adapters/)
+python scripts/run_bench.py --tag my_model_256 \
+  --adapter scripts/adapters/my_adapter.py:MyEmbedder --adapter_kwargs '{"ckpt": "/path/to/ckpt.pth"}' \
+  --payload_lengths 256 --mode all --gpus auto --workers auto
+# 결과: runs/my_model_256/report.md, summary.json
+
+# 4. 제출 파일 만들고 올리기
+python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub 아이디> --dry_run   # 내용 확인
+python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub 아이디> --push
+```
+
+모델 없이 먼저 파이프라인만 확인하려면 `사용법.md` 2.5절의 dummy 실행을 한다.
+
+## 제출하는 법
+
+한 번 제출 = 파일 하나: `submissions/<내 GitHub 아이디>/<run_id>.json`. git 기록이 곧 제출 기록이다.
+push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
+
+- **평가한 컴퓨터에서 push 가 될 때**: `submit_result.py ... --push` 한 줄이면 끝이다 (add, commit, pull --rebase, push).
+- **평가 서버에 GitHub 로그인이 없을 때**: `--push` 없이 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
+  **같은 경로**로 복사한 뒤 거기서 올린다.
+
+  ```bash
+  scp 서버:~/nist_watermark_challenge_internal_leaderboard/submissions/<아이디>/<run_id>.json submissions/<아이디>/
+  python scripts/submissions.py validate            # (선택) 올리기 전 검사
+  git add submissions/<아이디>/<run_id>.json && git commit -m "submit: <아이디>/<run_id>"
+  git pull --rebase && git push
+  ```
+
+- 내 폴더(`submissions/<내 아이디>/`)만 바꾼다. 다른 사람 폴더를 바꾼 push 는 검사에서 실패한다 (저장소 주인은 예외).
+- 같은 run_id 를 다시 내려면 `--replace` (바꾸기) 또는 `--run_id <새 이름>` (따로 남기기).
+- 제출 파일은 손으로 고치지 않는다. 비밀, 경로, 개인 메모를 `--method` 에 쓰지 않는다 (공개 저장소).
+- 자세한 설명과 오류 대처: `사용법.md` 7.4절.
+
+## 비교 규칙
+
+점수는 **같은 조건끼리만** 비교한다. 리더보드도 그렇게 나눈다.
+
+- **비트 조합**(`--payload_lengths`: 0/64/256, 256 등)이 같아야 한다. 웹 리더보드는 비트 조합마다 따로 보여 준다.
+- **모드**는 `main`(공격 158종) 또는 `all`(180종)만 순위에 들어간다. 종합 점수는 두 모드 모두 A~H 공격 그룹을 같은 무게로 평균한다.
+- val 200장을 **모두** 넣어야 한다. 적으면 "불완전 제출"이라 비교 불가다.
+- **보호된 파일을 고치지 않는다**: 공격(`nist_attacks.py`), 채점(`scripts/score.py` 등 `scripts/` 바로 아래 `.py` 전부), 메시지(`inputs/`),
+  val 이미지와 목록, `configs/`, `weights/`, `kit_manifest.json`. 실행할 때마다 키트가 `kit_manifest.json` 과 비교하고, 다르면 결과에
+  `"comparable": false` 를 남긴다.
+- 디버그 옵션(`--limit_imgs`, `--limit_settings`, `--skip_fidelity`, `--skip_validator`, `--custom_val_dir`)을 쓴 결과는 비교 불가다.
+- 라이브러리 버전 차이는 **경고만** 한다 (비교 가능으로 남는다). OpenCV·Pillow 차이는 더 강한 경고가 나온다.
+- 학습은 `train/` 만 쓴다. `val/` 로 학습하거나 튜닝하지 않는다.
+- 비교 불가 결과도 제출해도 된다. 웹 리더보드의 「전체 기록」에만 보이고 순위에는 들어가지 않는다.
+
+웹 리더보드의 기본 순서: TPR@1%FPR 높은 순 → AUC 높은 순 → 평균 BER 낮은 순. 종합 점수는 따로 없다.
+정렬 기준(AUC, BER, 완전복원, PSNR, SSIM, 공격 그룹별 TPR)과 제출자는 화면에서 고른다.
+
+## 저장소 구성
+
+| 위치 | 내용 |
+|---|---|
+| `scripts/`, `nist_attacks.py`, `ATTACK_SPEC.md`, `inputs/`, `manifests/`, `configs/`, `weights/` | 평가 키트 (1.2) |
+| `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 `scripts/download_data.py` 로 받는다 |
+| `submissions/<GitHub 아이디>/<run_id>.json` | 팀 제출 파일 |
+| `site/index.html` | 웹 리더보드 화면 |
+| `.github/workflows/pages.yml` | push 마다 제출 검사 (`scripts/submissions.py`) + GitHub Pages 배포. 봇은 커밋하지 않는다 |
+| `runs/` | 내 실행 결과 (git 에 올라가지 않는다) |
+
+## 저장소 주인(관리자)이 할 일
+
+1. **GitHub Pages 켜기**: Settings → Pages → Build and deployment → Source: **GitHub Actions**. 그다음 Actions 탭에서
+   `leaderboard` 워크플로를 한 번 실행한다 (Run workflow). 첫 push 의 배포는 Pages 를 켜기 전이라 실패할 수 있다.
+2. **팀원 초대**: Settings → Collaborators → Add people (팀원의 GitHub 아이디). 초대받은 사람만 push 할 수 있다.
+3. **이미지 저장소**: Hugging Face 에 데이터셋 저장소를 만들고 train/, val/ 을 올린다 (`scripts/prepare_hf_upload.md`).
+   그다음 `configs/data_source.json` 의 `repo_id` 를 채우고, `python scripts/make_kit_manifest.py` 로 `kit_manifest.json` 을
+   다시 만들어 함께 커밋한다 (`configs/` 는 보호된 폴더다).
+4. 보호된 파일을 고칠 때마다 `make_kit_manifest.py` 를 다시 실행한다 (val 이미지가 있는 clone 에서). 안 하면 Actions 의 `check-kit` 이 실패한다.
+5. 잘못 올라온 제출은 주인이 고치거나 지운다 (주인은 모든 폴더를 바꿀 수 있다).

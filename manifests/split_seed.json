@@ -1,0 +1,32 @@
+{
+  "bench_root": "<origin>/nist_challenge_internal_bench",
+  "split_seed": 20261211,
+  "payload_seed": 2026121101,
+  "dhash_near_threshold": 4,
+  "train_counts": {
+    "Camera_Capture": 800,
+    "Synthetic": 800,
+    "total": 1600
+  },
+  "val_counts": {
+    "Camera_Capture": 100,
+    "Synthetic": 100,
+    "total": 200
+  },
+  "val_topics": 600,
+  "val_payload_lengths": [
+    0,
+    64,
+    256
+  ],
+  "skipped_near_or_exact_in_val_syn": 1,
+  "verified_md5_overlap_train_val": 0,
+  "verified_unique_train_md5": 1600,
+  "verified_unique_val_md5": 200,
+  "sources": {
+    "train_camera": "<origin_datasets>/DIV2K/DIV2K_train_HR",
+    "train_synthetic": "<origin>/data/dalle3_pool/images",
+    "val_camera": "DIV2K_valid_HR (deepinv/DIV2K, 0801..0900)",
+    "val_synthetic": "<origin>/data/dalle3_pool/images"
+  }
+}

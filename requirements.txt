@@ -1,0 +1,28 @@
+# Package versions of the reference server (runs/c3_lpips_sp_all_256_a5000x4/meta.json "versions").
+# Python 3.10.22, Linux, CUDA 12.6 build of torch.
+# Same versions = same attack images (except E9/E10 noise, which also depends on the GPU model; see ATTACK_SPEC.md 6).
+# Other versions are allowed: the kit check prints a warning only (kit v1.1). RTX 50 series (sm_120) needs a cu128
+# torch build (e.g. --index-url https://download.pytorch.org/whl/cu128); its torch version warning is expected.
+#
+# torch / torchvision: install the build for your CUDA first, e.g.
+#   pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+# then:
+#   pip install -r requirements.txt
+torch==2.8.0
+torchvision==0.23.0
+numpy==2.2.6
+pillow==12.3.0
+opencv-python==5.1.0.95
+kornia==0.8.2
+lpips==0.1.4
+scikit-image==0.25.2
+scipy==1.15.3            # used by scikit-image
+
+# The official NIST validator (configs/submission_validator.py) needs Python 3.12+ with PyYAML.
+# It may be a different interpreter from the one above (reference server: conda base Python 3.14.6, PyYAML 6.0.3).
+#   /path/to/python3.12 -m pip install pyyaml
+#   export NIST_VALIDATOR_PYTHON=/path/to/python3.12     # only if the scripts do not find it by themselves
+pyyaml>=6.0
+
+# Image download from the team Hugging Face dataset repo (scripts/download_data.py). Any recent version.
+huggingface_hub>=0.30

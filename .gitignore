@@ -1,0 +1,15 @@
+# 이미지 (Hugging Face 에서 받는다: python scripts/download_data.py)
+/train/Camera_Capture/
+/train/Synthetic/
+/val/Camera_Capture/
+/val/Synthetic/
+# huggingface_hub 가 local_dir 안에 만드는 캐시
+/.cache/
+
+# 실행 결과 (제출은 submissions/<GitHub 아이디>/<run_id>.json 만 올린다)
+/runs/
+/_site/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
