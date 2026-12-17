@@ -2,7 +2,7 @@
  "schema": "nist_bench_submission_v1",
  "github": "sy12h",
  "run_id": "dbs_v17_native",
- "method": "DualBranchSeal v17 (feedback-gain, strong embed)",
+ "method": "DualBranchSeal v17 (feedback-gain)",
  "model": "DualBranchSeal-dualbranchseal_v17_feedback_refine",
  "source": "kit",
  "kit_version": "1.2",
@@ -85,7 +85,7 @@
   }
  },
  "run_time_utc": "2026-12-17T07:31:05.315515+00:00",
- "submitted_utc": "2026-12-17T07:32:08+00:00",
+ "submitted_utc": "2026-12-17T07:38:01+00:00",
  "summary_sha256": "f252bb8a975c8ef9afdcd632793b74d26c22d1f97b31fc7ca2d74fc7d0c1eb3f",
  "submit_tool": "submit_result.py kit 1.2 (git)",
  "analysis": {
