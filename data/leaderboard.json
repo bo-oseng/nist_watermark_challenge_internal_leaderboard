@@ -1,7 +1,7 @@
 {
  "ok": true,
  "schema": "nist_bench_leaderboard_v1",
- "generated_at": "2026-12-17T01:22:12+00:00",
+ "generated_at": "2026-12-17T01:22:13+00:00",
  "kit_version": "1.2",
  "spec_version": "NIST_eval_v1",
  "score_version": "score_v2",
@@ -51,11 +51,10 @@
  "members": [
   {
    "name": "bo-oseng",
-   "n_runs": 3,
-   "n_comparable": 3,
+   "n_runs": 2,
+   "n_comparable": 2,
    "best_tpr": {
-    "0/64/256": 0.9910851746632996,
-    "256": 0.995205018939394
+    "0/64/256": 0.9910851746632996
    },
    "last_submitted": "2026-12-17T01:21:56+00:00"
   }
@@ -221,94 +220,6 @@
      "ber": 0.01530875850640464
     }
    }
-  },
-  {
-   "member": "bo-oseng",
-   "run_id": "c3_lpips_sp_all_256_a5000x4",
-   "method": "DualBranchSeal c3 (dino learned, lpips, shiftpad)",
-   "payloads": "256",
-   "mode": "all",
-   "n_images": 200,
-   "kit_version": "bench",
-   "spec_version": "NIST_eval_v1",
-   "submitted": "2026-12-17T00:34:36+00:00",
-   "run_time_utc": "2026-12-16T09:55:39.109113+00:00",
-   "file": "submissions/bo-oseng/c3_lpips_sp_all_256_a5000x4.json",
-   "tpr": 0.995205018939394,
-   "fpr": 0.009485073953823954,
-   "auc": 0.9990340056818181,
-   "tau": 0.07073263039332074,
-   "mean_ber": 0.006527815854657195,
-   "ber_64": null,
-   "ber_256": 0.006527815854657195,
-   "exact_64": null,
-   "exact_256": 0.7123004825036074,
-   "psnr": 44.922256768998935,
-   "ssim": 0.9932398844362959,
-   "lpips": 0.003172458510962315,
-   "r_lpips": 0.0008975379874027567,
-   "groups": {
-    "A": {
-     "tpr": 1.0,
-     "ber": 0.0025032552083333335
-    },
-    "B": {
-     "tpr": 1.0,
-     "ber": 0.001968936011904762
-    },
-    "C": {
-     "tpr": 0.9861666666666666,
-     "ber": 0.010385628483448232
-    },
-    "D": {
-     "tpr": 0.9998484848484849,
-     "ber": 0.004806977596314908
-    },
-    "E": {
-     "tpr": 1.0,
-     "ber": 0.005713433159722223
-    },
-    "F": {
-     "tpr": 0.9993750000000001,
-     "ber": 0.0030478196647298994
-    },
-    "G": {
-     "tpr": 1.0,
-     "ber": 0.0023198784722222227
-    },
-    "H": {
-     "tpr": 0.9762500000000001,
-     "ber": 0.021476598240581977
-    },
-    "clean": {
-     "tpr": 1.0,
-     "ber": 0.0017578125
-    },
-    "L1": {
-     "tpr": 0.9996739130434783,
-     "ber": 0.003028182266632074
-    },
-    "L2": {
-     "tpr": 0.9988775510204082,
-     "ber": 0.004916280850255076
-    },
-    "L3": {
-     "tpr": 0.9809183673469388,
-     "ber": 0.014329503805749998
-    },
-    "ICIP": {
-     "tpr": 1.0,
-     "ber": 0.006074218750000001
-    },
-    "diag": {
-     "tpr": 0.9957692307692306,
-     "ber": 0.01847544630181538
-    },
-    "ext": {
-     "tpr": 1.0,
-     "ber": 0.0034982638888888884
-    }
-   }
   }
  ],
  "archive": [
@@ -344,27 +255,11 @@
    "ssim": 0.9943089971757169,
    "file": "submissions/bo-oseng/pixelseal_main.json",
    "baseline": true
-  },
-  {
-   "member": "bo-oseng",
-   "run_id": "c3_lpips_sp_all_256_a5000x4",
-   "method": "DualBranchSeal c3 (dino learned, lpips, shiftpad)",
-   "payloads": "256",
-   "mode": "all",
-   "submitted": "2026-12-17T00:34:36+00:00",
-   "comparable": true,
-   "reasons": [],
-   "tpr": 0.995205018939394,
-   "auc": 0.9990340056818181,
-   "mean_ber": 0.006527815854657195,
-   "psnr": 44.922256768998935,
-   "ssim": 0.9932398844362959,
-   "file": "submissions/bo-oseng/c3_lpips_sp_all_256_a5000x4.json"
   }
  ],
  "counts": {
-  "total_runs": 3,
-  "comparable_runs": 3,
+  "total_runs": 2,
+  "comparable_runs": 2,
   "not_comparable_runs": 0
  },
  "repo": "bo-oseng/nist_watermark_challenge_internal_leaderboard"
