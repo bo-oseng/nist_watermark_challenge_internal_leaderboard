@@ -10,24 +10,32 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
 - **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/leaderboard.json`](data/leaderboard.json).
   `results.csv` 하나에 모든 열이 있다: 공식 지표 열 다음에 추가 열 (완전 복원 64·256, 길이별 TPR·FPR·AUC·Brier, 최악 설정, 이미지 종류별 화질).
   GitHub Actions 봇이 push 마다 다시 만들어 커밋한다.
-- **이미지**: 공개 Hugging Face 데이터셋 [`ses7720/nist_watermark_internal_bench_data`](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data). `scripts/download_data.py` 가 받는다.
-  이 데이터셋에는 val 200장과 train/Camera_Capture 800장만 있다 (train/Synthetic 800장 없음). train 전체는
-  [`nist_bench_images.tar` (Google Drive, 5.54 GB)](https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing)
-  를 받아 clone 폴더 맨 위에서 `tar -xf nist_bench_images.tar` 로 풀고 `python scripts/download_data.py --verify_only` 로 확인한다.
-  sha256 `9755ec4a195156a8d01451702d60fe4bc79d6cbef9012ee5224f137cab716469`
+- **이미지** (git 에 없다): Google Drive 의
+  [`nist_bench_images.tar` (5.54 GB, train 1,600장 + val 200장)](https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing).
+  sha256 `9755ec4a195156a8d01451702d60fe4bc79d6cbef9012ee5224f137cab716469`.
+  받아서 clone 폴더 맨 위에서 `tar -xf nist_bench_images.tar` 로 풀고 `python scripts/download_data.py --verify_only` 로 확인한다.
+  Hugging Face: TBD.
 
 ## 빠른 시작
 
 ```bash
+# 0. 처음 한 번: GitHub 설정 확인 (제출할 컴퓨터에서)
+gh auth status                    # 또는: git config github.user
+# 없으면 한 번만 설정한다:
+#   gh auth login                                   (권장. git push 인증도 된다)
+#   또는 git config --global github.user <아이디>
+#   git config --global user.name "<이름>"
+#   git config --global user.email "<이메일>"       (예: <아이디>@users.noreply.github.com)
+
 # 1. 받기 (Linux, Python 3.10+, GPU)
 git clone https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard.git
 cd nist_watermark_challenge_internal_leaderboard
 pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
 
-# 2. 평가용 이미지 (val 200장, 약 580 MB). 공개 데이터셋이라 Hugging Face 로그인이 필요 없다. 받은 파일마다 MD5 를 확인한다
-#    학습용 train 1,600장: 위 Google Drive 의 nist_bench_images.tar 를 여기서 tar -xf 로 풀고 download_data.py --verify_only
-python scripts/download_data.py --val_only
+# 2. 이미지 (train 1,600장 + val 200장): 위 Google Drive 의 nist_bench_images.tar 를 이 폴더에 받는다
+tar -xf nist_bench_images.tar
+python scripts/download_data.py --verify_only     # 받은 파일마다 MD5 확인
 python scripts/self_check.py                      # FAIL 줄이 없으면 된다
 
 # 3. 임베딩 + 공격 + 채점 (내 어댑터 파일 하나. 템플릿: scripts/adapters/)
@@ -36,9 +44,9 @@ python scripts/run_bench.py --tag my_model_256 \
   --payload_lengths 256 --mode all --gpus auto --workers auto
 # 결과: runs/my_model_256/report.md, summary.json
 
-# 4. 제출 파일 만들고 올리기
-python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub 아이디> --dry_run   # 내용 확인
-python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub 아이디> --push
+# 4. 제출 파일 만들고 올리기 (GitHub 아이디는 gh 로그인 또는 git config github.user 에서 찾는다)
+python scripts/submit_result.py --run_dir runs/my_model_256 --dry_run   # 내용 확인
+python scripts/submit_result.py --run_dir runs/my_model_256             # 파일 쓰기 + commit + push
 ```
 
 모델 없이 먼저 파이프라인만 확인하려면 `사용법.md` 2.5절의 dummy 실행을 한다.
@@ -49,8 +57,11 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
 순서: 실행 → `submit_result.py` → git push → GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
 제출은 git push 로만 한다 (웹 화면에서 올리는 기능은 없다).
 
-- **평가한 컴퓨터에서 push 가 될 때**: `submit_result.py ... --push` 한 줄이면 끝이다 (add, commit, pull --rebase, push).
-- **평가 서버에 GitHub 로그인이 없을 때**: `--push` 없이 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
+- **평가한 컴퓨터에서 push 가 될 때**: `python scripts/submit_result.py --run_dir runs/<이름>` 한 줄이면 끝이다
+  (add, commit, pull --rebase, push). GitHub 아이디는 `--github`, 환경 변수 `NIST_BENCH_GITHUB`, `gh` 로그인,
+  `git config github.user` 순서로 찾는다. 설정이 없으면 아무것도 바꾸지 않고 설정 명령을 보여 준다.
+  push 가 인증에서 막히면 커밋은 남고 `gh auth login` (또는 SSH 키) 안내가 나온다.
+- **평가 서버에 GitHub 로그인이 없을 때**: `--no_push` 로 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
   **같은 경로**로 복사한 뒤 거기서 올린다.
 
   ```bash
@@ -69,12 +80,12 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
   (PixelSeal 원본, Meta release, 튜닝 없음, 0/64/256 비트, mode main). 같은 0/64/256 조합에 우리 모델
   `icip_dualbranch_main.json` (DualBranchSeal 원본, ICIP 2026 제출, 기준선 아님)이 있다. 웹은 처음에 0/64/256 조합을 연다.
 - **숨기기 / 다시 보이기 / 지우기** (내 제출만): 파일에 `"visibility": "hidden"` 이 있으면 리더보드, 「전체 기록」, `results.csv` 에서
-  빠진다. 파일은 저장소에 남는다. 명령 한 줄이 커밋 하나를 만든다 (`--push` 를 붙이면 올리기까지):
+  빠진다. 파일은 저장소에 남는다. 명령 한 줄이 커밋 하나를 만들고 올린다 (`--no_push` 면 커밋만):
 
   ```bash
-  python scripts/submit_result.py --github <내 아이디> --hide <run_id> --push     # 숨기기
-  python scripts/submit_result.py --github <내 아이디> --unhide <run_id> --push   # 다시 보이기
-  python scripts/submit_result.py --github <내 아이디> --delete <run_id> --push   # 파일 지우기 (git 기록에는 남는다)
+  python scripts/submit_result.py --hide <run_id>     # 숨기기
+  python scripts/submit_result.py --unhide <run_id>   # 다시 보이기
+  python scripts/submit_result.py --delete <run_id>   # 파일 지우기 (git 기록에는 남는다)
   ```
 
 - 제출 파일은 손으로 고치지 않는다 (예외: `"visibility"` 한 줄). 비밀, 경로, 개인 메모를 `--method` 에 쓰지 않는다 (공개 저장소).
@@ -116,7 +127,7 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
 | 위치 | 내용 |
 |---|---|
 | `scripts/`, `nist_attacks.py`, `ATTACK_SPEC.md`, `inputs/`, `manifests/`, `configs/`, `weights/` | 평가 키트 (1.2) |
-| `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 `scripts/download_data.py` 로 받는다 (train/Synthetic 은 `nist_bench_images.tar`) |
+| `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 Google Drive 의 `nist_bench_images.tar` 를 풀어 넣는다 |
 | `submissions/<GitHub 아이디>/<run_id>.json` | 팀 제출 파일 |
 | `site/index.html` | 웹 리더보드 화면 |
 | `data/leaderboard.json`, `data/results.csv` | 리더보드 데이터 (숨긴 제출 제외). 봇(github-actions)이 바뀔 때만 커밋한다 (`[skip ci]`). 사람은 고치지 않는다 |
@@ -128,9 +139,8 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
 1. **GitHub Pages 켜기**: Settings → Pages → Build and deployment → Source: **GitHub Actions**. 그다음 Actions 탭에서
    `leaderboard` 워크플로를 한 번 실행한다 (Run workflow). 첫 push 의 배포는 Pages 를 켜기 전이라 실패할 수 있다.
 2. **팀원 초대**: Settings → Collaborators → Add people (팀원의 GitHub 아이디). 초대받은 사람만 push 할 수 있다.
-3. **이미지 저장소**: 공개 데이터셋 `ses7720/nist_watermark_internal_bench_data` 에 val 200장과 train/Camera_Capture 800장이 있다
-   (train/Synthetic 800장은 아직 없다). `configs/data_source.json` 의 `repo_id` 가 그것을 가리킨다 (`scripts/prepare_hf_upload.md`).
-   train 전체는 `nist_bench_images.tar` 로 팀원에게 직접 준다. 이미지를 바꾸면 다시 올리고, 보호된 파일이 바뀌면 manifest 를 다시 만든다.
+3. **이미지 배포**: Google Drive 의 `nist_bench_images.tar` (train 1,600장 + val 200장, 위 링크). Hugging Face: TBD
+   (`configs/data_source.json`, `scripts/prepare_hf_upload.md`). 이미지를 바꾸면 tar 를 다시 올리고, 보호된 파일이 바뀌면 manifest 를 다시 만든다.
 4. 보호된 파일을 고칠 때마다 `make_kit_manifest.py` 를 다시 실행한다 (val 이미지가 있는 clone 에서). 안 하면 Actions 의 `check-kit` 이 실패한다.
 5. 잘못 올라온 제출은 주인이 고치거나 지운다 (주인은 모든 폴더를 바꿀 수 있다).
 6. `data/` 커밋은 Actions 의 `GITHUB_TOKEN` 으로 한다 (워크플로의 `contents: write`). main 에 branch protection 을 켜면 봇 push 가

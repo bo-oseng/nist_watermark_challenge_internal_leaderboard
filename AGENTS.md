@@ -12,7 +12,9 @@ Your job is to connect the user's own model to the kit. Do not change how the ki
 
 Read first: `README.md` (quick start), `사용법.md` (usage), `디코더_작성_가이드.md` (how to write a decoder), `참고서.md` (reference).
 
-Images are not in git. Get val (needed to evaluate) with `python scripts/download_data.py --val_only`. The Hugging Face dataset has no train/Synthetic, so full train comes from the repo owner as `nist_bench_images.tar`: run `tar -xf nist_bench_images.tar` in the clone root, then `python scripts/download_data.py --verify_only`.
+Images are not in git. Train 1,600 + val 200 come as one file from Google Drive: `nist_bench_images.tar` (5.54 GB) https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing (sha256 `9755ec4a195156a8d01451702d60fe4bc79d6cbef9012ee5224f137cab716469`). Download it, run `tar -xf nist_bench_images.tar` in the clone root, then `python scripts/download_data.py --verify_only`. Hugging Face: TBD.
+
+One-time GitHub setup on the machine that submits: check `gh auth status` or `git config github.user`. If both are missing, tell the user to run `gh auth login` (recommended; it also sets up push auth) or `git config --global github.user <아이디>`, and `git config --global user.name` / `user.email` (for example `<아이디>@users.noreply.github.com`).
 
 ## You MAY change
 
@@ -91,27 +93,28 @@ Internal options (the kit passes them to its own GPU sub-processes; never set th
 | Option | Kind | 설명 |
 |---|---|---|
 | `--run_dir DIR` | required | 채점이 끝난 결과 폴더 (`summary.json`이 있어야 한다) |
-| `--github LOGIN` | required | 사용자의 GitHub 아이디 (`submissions/<LOGIN>/` 폴더). 없으면 환경 변수 `NIST_BENCH_GITHUB` |
+| `--github LOGIN` | OK | 사용자의 GitHub 아이디 (`submissions/<LOGIN>/` 폴더). 없으면 환경 변수 `NIST_BENCH_GITHUB`, `gh api user`, `git config github.user` 순서로 찾는다 |
 | `--method TEXT` | OK | 웹 리더보드의 "방법" (120자 이내). 기본: 제출 시각 `YYYYMMDD-HHMMSS` (예: `20261217-104512`) |
 | `--note TEXT` | OK | 짧은 공개 메모 (200자 이내, 경로 금지). 웹 툴팁에 보인다 |
 | `--baseline` | OK (kit maintainers) | 기준선 실행으로 표시 (`"baseline": true`, 「기준선」 배지, 시상대에서 빠진다) |
 | `--run_id NAME` | OK | 파일 이름 (기본: 결과 폴더 이름) |
 | `--replace` | OK | 같은 run_id 의 내 제출 파일을 바꾼다 |
-| `--push` | OK | 파일을 쓴 뒤 `git add` / `commit` / `pull --rebase` / `push` |
+| `--no_push` | OK | 올리지 않는다: 파일만 쓰고 git 명령을 보여 준다 (기본은 `git add` / `commit` / `pull --rebase` / `push`). `--push` 는 예전 옵션, 아무 일도 안 한다 |
 | `--repo DIR` | OK | 파일을 쓸 다른 clone (기본: 이 키트가 든 저장소) |
 | `--dry_run` | OK | 파일 내용만 보여 준다. 아무것도 쓰지 않는다 |
-| `--hide RUN_ID` | OK | 내 제출 하나를 숨긴다 (`"visibility": "hidden"`, 파일은 남는다). 커밋 1개, `--push` 면 올리기까지 |
+| `--hide RUN_ID` | OK | 내 제출 하나를 숨긴다 (`"visibility": "hidden"`, 파일은 남는다). 커밋 1개 + push (`--no_push` 면 커밋만) |
 | `--unhide RUN_ID` | OK | 숨긴 내 제출을 다시 보이게 한다. 커밋 1개 |
 | `--delete RUN_ID` | OK | 내 제출 파일을 지운다 (git 기록에는 남는다). 커밋 1개 |
 
-- Ask the user for their GitHub login. Never guess it, and never submit for someone else.
-- Run `--dry_run` first and show the user the summary. Write and push only when the user agrees.
+- The script finds the GitHub login and prints its source (`GitHub 아이디: ... (찾은 곳: ...)`). Show it to the user and confirm it is theirs. Never guess a login, and never submit for someone else.
+- Run `--dry_run` first and show the user the summary. Write and push only when the user agrees (a run without `--dry_run` / `--no_push` pushes).
+- If the script stops with the setup guide (no login, or no `user.name` / `user.email`), show the guide to the user. Do not set git config for them unless they ask.
 - Change files only in `submissions/<the user's login>/`. GitHub Actions rejects a push that changes another person's folder.
 - Never edit a submission file by hand (only exception: the one line `"visibility": "hidden"`; prefer `--hide`). Never put secrets, paths or private notes in `--method`: the repo is public.
 - Hide, unhide or delete only the user's own runs, and only when the user asks (`--hide` / `--unhide` / `--delete RUN_ID`, `--dry_run` first).
 - Never edit `data/` (`leaderboard.json`, `results.csv`): GitHub Actions makes and commits it. A push that changes it is rejected.
 - Submitting a NOT comparable run is allowed. It appears only in the "전체 기록" list of the web leaderboard, never in the ranking.
-- If the machine cannot push (no GitHub auth), write the file without `--push` and tell the user to copy that one file to the same path in a clone that can push.
+- If the machine cannot push (no GitHub auth), write the file with `--no_push` and tell the user to copy that one file to the same path in a clone that can push. If a push failed on auth, the local commit stays; point the user to `gh auth login` (or SSH key setup).
 
 ## You MUST NOT change (protected)
 

@@ -1,20 +1,26 @@
 """Turn one scored run into a team submission file in this git repo (kit v1.2). Standard library only.
 
 Usage (from the kit folder = your clone of the team repo):
-    python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디> --dry_run   # show only
-    python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디>             # write the file
-    python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디> --push      # write + commit + push
-    NIST_BENCH_GITHUB=<GitHub 아이디> python scripts/submit_result.py --run_dir runs/<name>    # login from the env
-    python scripts/submit_result.py --github <아이디> --hide RUN_ID [--push]    # leave it out of the leaderboard
-    python scripts/submit_result.py --github <아이디> --unhide RUN_ID [--push]  # show it again
-    python scripts/submit_result.py --github <아이디> --delete RUN_ID [--push]  # delete the file (git history keeps it)
+    python scripts/submit_result.py --run_dir runs/<name> --dry_run     # show only
+    python scripts/submit_result.py --run_dir runs/<name>               # write + commit + pull --rebase + push
+    python scripts/submit_result.py --run_dir runs/<name> --no_push     # write the file only, print the git commands
+    python scripts/submit_result.py --hide RUN_ID [--no_push]    # leave it out of the leaderboard
+    python scripts/submit_result.py --unhide RUN_ID [--no_push]  # show it again
+    python scripts/submit_result.py --delete RUN_ID [--no_push]  # delete the file (git history keeps it)
+
+GitHub login (the folder name), first one found: --github LOGIN, env NIST_BENCH_GITHUB, `gh api user --jq .login`
+        (gh CLI installed and logged in), `git config github.user`. The source is printed.
+Before a commit: `git config user.name` and `user.email` must be set (or GIT_AUTHOR_* and GIT_COMMITTER_* in the env).
+        Missing login or identity: stop before any change and print the one-time setup commands (Korean).
+--push: old option, now the default; it does nothing.
 
 Reads   <run_dir>/summary.json (written by score.py; the source of truth), <run_dir>/meta.json,
         <run_dir>/per_setting.csv (worst main setting; A-H only when summary.json has no by_category),
         <run_dir>/inputs/instructions.xml.
 Writes  submissions/<GitHub 아이디>/<run_id>.json in the git repo (default: the repo this kit is in; --repo DIR for
         another clone). Public fields only: numbers, run_id, method name, and the SHA-256 of summary.json.
-        No GPU name, no paths, no notes. Then prints (or with --push runs) git add / commit / push.
+        No GPU name, no paths, no notes. Then runs git add / commit / pull --rebase / push (with --no_push: prints
+        them). Push fails on GitHub auth: the local commit stays and a setup guide is printed.
         GitHub Actions checks the file and rebuilds the web leaderboard. Not comparable runs may be submitted too:
         they appear in the "전체 기록" list only, never in the ranking.
 Default method name (no --method): the submit time in local time, YYYYMMDD-HHMMSS (e.g. 20261217-104512).
@@ -22,13 +28,14 @@ Default method name (no --method): the submit time in local time, YYYYMMDD-HHMMS
 --note TEXT: a short public note (<= 200 chars, no paths), e.g. how the run was derived.
 --baseline: mark a reference run ("baseline": true, e.g. an untuned public release; web page badge "기준선").
 --hide / --unhide / --delete RUN_ID: change one file in your own folder (submissions/<아이디>/RUN_ID.json) and make
-        one git commit; --push also pulls (rebase) and pushes. --hide sets "visibility": "hidden" (the file stays,
-        the leaderboard leaves it out); --unhide removes that key.
+        one git commit, then pull (rebase) and push (not with --no_push). --hide sets "visibility": "hidden" (the
+        file stays, the leaderboard leaves it out); --unhide removes that key.
 
-한국어 요약: 채점이 끝난 결과 폴더 하나를 submissions/<내 GitHub 아이디>/<run_id>.json 파일로 만든다.
---github (또는 환경 변수 NIST_BENCH_GITHUB) 는 꼭 준다. --push 를 주면 git commit, push 까지 한다.
---hide / --unhide / --delete <run_id> 는 내 폴더의 파일 하나를 바꾸고 커밋한다.
-이 컴퓨터에서 push 가 안 되면 그 파일 하나를 push 되는 다른 clone 의 같은 위치로 복사해서 올린다.
+한국어 요약: 채점이 끝난 결과 폴더 하나를 submissions/<내 GitHub 아이디>/<run_id>.json 파일로 만들고 commit, push 한다.
+GitHub 아이디는 --github, 환경 변수 NIST_BENCH_GITHUB, gh CLI 로그인, git config github.user 순서로 찾는다.
+--no_push 를 주면 파일만 쓰고 올릴 명령을 보여 준다.
+--hide / --unhide / --delete <run_id> 는 내 폴더의 파일 하나를 바꾸고 커밋, push 한다.
+이 컴퓨터에서 push 가 안 되면 --no_push 로 파일만 만들고, 그 파일 하나를 push 되는 다른 clone 의 같은 위치로 복사해서 올린다.
 이 파일은 보호된 파일이다. 고치지 않는다.
 """
 from __future__ import annotations
@@ -347,6 +354,67 @@ def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
     return out
 
 
+REPO_SLUG = "bo-oseng/nist_watermark_challenge_internal_leaderboard"
+SETUP_GUIDE = """처음 한 번만 이 컴퓨터에서 설정한다:
+  1) GitHub 로그인 (권장. git push 인증도 같이 된다):
+       gh auth login
+     gh 가 없으면 GitHub 아이디만 적어 둔다:
+       git config --global github.user <아이디>
+  2) 커밋에 쓸 이름과 이메일:
+       git config --global user.name "<이름>"
+       git config --global user.email "<이메일>"
+     이메일 대신 GitHub noreply 주소를 써도 된다: <아이디>@users.noreply.github.com
+  확인: gh auth status   또는   git config github.user
+  그다음 같은 명령을 다시 실행한다. 아이디만 이번에 줄 때: --github <아이디>"""
+PUSH_AUTH_GUIDE = f"""GitHub 인증이 안 되어 올리지 못했다. 커밋은 이 컴퓨터에 남아 있다 (git log -1 로 확인).
+  한 번만 설정한다:
+       gh auth login            (HTTPS 를 고르면 git push 인증까지 된다)
+     또는 SSH 키를 GitHub 에 등록하고 원격 주소를 SSH 로 바꾼다:
+       git remote set-url origin git@github.com:{REPO_SLUG}.git
+  설정한 뒤 같은 명령을 다시 실행하거나 git push 만 한다.
+  이 컴퓨터에서 계속 안 되면: 제출 파일 하나를 push 되는 컴퓨터의 clone 에 같은 경로로 복사해서 거기서 올린다."""
+AUTH_ERR_RE = re.compile(r"authentication failed|could not read (?:username|password)|terminal prompts disabled|"
+                         r"permission denied|permission to .* denied|invalid username or password|publickey|"
+                         r"repository not found|\b40[13]\b", re.I)
+
+
+def _cmd_out(cmd: list[str], cwd: Path | None = None) -> str:
+    """stdout of a helper command, '' when it is missing, fails or hangs."""
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def resolve_login(arg: str | None, repo_dir: Path | None) -> tuple[str, str]:
+    """(GitHub login, where it came from); ('', '') when none. Order: --github, env, gh CLI, git config github.user."""
+    cwd = repo_dir if repo_dir and repo_dir.is_dir() else None
+    for value, source in ((lambda: arg or "", "--github"),
+                          (lambda: os.environ.get(ENV_GITHUB, ""), f"환경 변수 {ENV_GITHUB}"),
+                          (lambda: _cmd_out(["gh", "api", "user", "--jq", ".login"]), "gh CLI (gh api user)"),
+                          (lambda: _cmd_out(["git", "config", "--get", "github.user"], cwd), "git config github.user")):
+        login = value().strip().lstrip("@")
+        if login:
+            return login, source
+    return "", ""
+
+
+def missing_identity(repo: Path) -> list[str]:
+    """git settings a commit needs that are not set: user.name / user.email (git config, or both GIT_* env vars)."""
+    missing = []
+    for key, envs in (("user.name", ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME")),
+                      ("user.email", ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"))):
+        if not (_cmd_out(["git", "-C", str(repo), "config", "--get", key])
+                or all(os.environ.get(e, "").strip() for e in envs)):
+            missing.append(f"git config {key}")
+    return missing
+
+
+def setup_error(missing: list[str]) -> SubmitError:
+    return SubmitError("설정이 없어서 아무것도 바꾸지 않고 멈췄다. 없는 것: " + ", ".join(missing) + "\n" + SETUP_GUIDE)
+
+
 def repo_root(start: Path) -> Path:
     out = git(start, "rev-parse", "--show-toplevel", check=False)
     if out.returncode != 0:
@@ -391,6 +459,8 @@ def _run_git_steps(cmds: list[list[str]]) -> None:
         out = git(Path(c[2]), *c[3:], check=False)
         if out.returncode != 0:
             tail = "\n".join((out.stderr or out.stdout).strip().splitlines()[-8:])
+            if c[3] in ("pull", "push") and AUTH_ERR_RE.search(out.stderr or out.stdout or ""):
+                raise SubmitError(f"{' '.join(c[3:5])} 가 실패했다:\n{tail}\n{PUSH_AUTH_GUIDE}")
             raise SubmitError(
                 f"{' '.join(c[3:5])} 가 실패했다:\n{tail}\n"
                 "  - 인증 오류이면: 이 컴퓨터의 GitHub 로그인(https 토큰 또는 ssh 키)을 확인한다. 안 되면 파일 하나를 "
@@ -400,7 +470,7 @@ def _run_git_steps(cmds: list[list[str]]) -> None:
 
 
 def manage(repo: Path, login: str, action: str, run_id: str, push: bool, dry_run: bool) -> int:
-    """--hide / --unhide / --delete RUN_ID on submissions/<login>/RUN_ID.json: one commit, then push with --push."""
+    """--hide / --unhide / --delete RUN_ID on submissions/<login>/RUN_ID.json: one commit, then push (not --no_push)."""
     if not subs.RUN_ID_RE.match(run_id):
         raise SubmitError(f"run_id {run_id!r} 형식이 아니다 (영문·숫자·._- 만, 100자 이내). 파일 이름에서 .json 을 뺀 것.")
     rel = f"{subs.SUBMISSIONS_DIR}/{login}/{run_id}.json"
@@ -433,6 +503,9 @@ def manage(repo: Path, login: str, action: str, run_id: str, push: bool, dry_run
     if dry_run:
         print("[dry_run] 아무것도 바꾸지 않았다.")
         return 0
+    missing = missing_identity(repo)
+    if missing:
+        raise setup_error(missing)
     tracked = git(repo, "ls-files", "--error-unmatch", "--", rel, check=False).returncode == 0
     if new_text is None:
         if tracked:
@@ -449,7 +522,8 @@ def manage(repo: Path, login: str, action: str, run_id: str, push: bool, dry_run
             ["git", "-C", str(repo), "push"]]
     _run_git_steps(cmds[:1])
     if not push:
-        print("\n커밋했다. 올리려면: " + " && ".join(_shell(c) for c in cmds[1:]) + "   (또는 --push 를 붙여 실행한다)")
+        print("\n커밋했다 (--no_push). 올리려면: " + " && ".join(_shell(c) for c in cmds[1:])
+              + "   (또는 --no_push 없이 다시 실행한다)")
         return 0
     _run_git_steps(cmds[1:])
     print("\n올렸다. 몇 분 뒤 웹 리더보드에 반영된다.")
@@ -471,7 +545,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run_dir", type=Path, default=None, help="채점이 끝난 결과 폴더 (runs/<이름>). 제출할 때 꼭 준다")
     ap.add_argument("--github", default=None,
-                    help=f"내 GitHub 아이디 (폴더 이름이 된다). 없으면 환경 변수 {ENV_GITHUB}")
+                    help=f"내 GitHub 아이디 (폴더 이름이 된다). 없으면 환경 변수 {ENV_GITHUB}, gh CLI 로그인, "
+                         "git config github.user 순서로 찾는다")
     ap.add_argument("--method", default=None,
                     help=f"방법 이름, {MAX_METHOD}자 이내 (기본: 제출 시각 YYYYMMDD-HHMMSS, 예: 20261217-104512)")
     ap.add_argument("--note", default=None, help="짧은 공개 메모 (200자 이내, 경로 금지). 예: 어떻게 만든 실행인지")
@@ -480,7 +555,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run_id", default=None, help="파일 이름으로 쓸 실행 이름 (기본: 결과 폴더 이름)")
     ap.add_argument("--repo", type=Path, default=None, help="파일을 쓸 팀 저장소 clone (기본: 이 키트가 든 저장소)")
     ap.add_argument("--replace", action="store_true", help="같은 run_id 의 내 제출 파일을 새 내용으로 바꾼다")
-    ap.add_argument("--push", action="store_true", help="파일을 쓴 뒤 git add, commit, pull --rebase, push 까지 한다")
+    ap.add_argument("--no_push", action="store_true",
+                    help="올리지 않는다: 제출은 파일만 쓰고 git 명령을 보여 준다, --hide 등은 커밋만 한다")
+    ap.add_argument("--push", action="store_true", help="예전 옵션. 이제 push 가 기본이라 아무 일도 하지 않는다")
     ap.add_argument("--dry_run", action="store_true", help="파일 내용만 보여 주고 아무것도 쓰지 않는다")
     act = ap.add_mutually_exclusive_group()
     act.add_argument("--hide", metavar="RUN_ID", help="내 제출 하나를 리더보드에서 숨긴다 (파일은 남는다). 커밋 1개")
@@ -489,20 +566,32 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     action = next(((a, getattr(args, a)) for a in ("hide", "unhide", "delete") if getattr(args, a)), None)
     if action and (args.run_dir or args.method or args.run_id or args.replace or args.baseline or args.note):
-        ap.error("--hide / --unhide / --delete 에는 --github, --repo, --push, --dry_run 만 같이 쓴다")
+        ap.error("--hide / --unhide / --delete 에는 --github, --repo, --no_push, --dry_run 만 같이 쓴다")
     if not action and args.run_dir is None:
         ap.error("--run_dir 가 필요하다 (또는 --hide / --unhide / --delete RUN_ID)")
+    if args.push and args.no_push:
+        ap.error("--push 와 --no_push 는 같이 쓰지 않는다 (push 가 기본이다)")
+    push = not args.no_push
 
-    login = (args.github or os.environ.get(ENV_GITHUB) or "").strip().lstrip("@")
+    repo_dir = (args.repo or KIT_ROOT).expanduser().resolve()
+    login, source = resolve_login(args.github, repo_dir)
     try:
         if not login:
-            raise SubmitError(f"GitHub 아이디가 없다. --github <아이디> 를 주거나 환경 변수 {ENV_GITHUB} 를 정한다.")
+            raise SubmitError(f"GitHub 아이디가 없다 (--github, 환경 변수 {ENV_GITHUB}, gh CLI 로그인, "
+                              "git config github.user 에서 못 찾았다). 아무것도 바꾸지 않았다.\n" + SETUP_GUIDE)
         if not subs.GH_LOGIN_RE.match(login):
-            raise SubmitError(f"{login!r} 는 GitHub 아이디 형식이 아니다 (영문·숫자·하이픈, 39자 이내). "
+            raise SubmitError(f"{login!r} ({source}) 는 GitHub 아이디 형식이 아니다 (영문·숫자·하이픈, 39자 이내). "
                               "github.com/<아이디> 의 <아이디> 를 그대로 쓴다.")
+        print(f"GitHub 아이디: {login}   (찾은 곳: {source})")
         if action:
-            repo = repo_root((args.repo or KIT_ROOT).expanduser().resolve())
-            return manage(repo, login, action[0], action[1].strip().removesuffix(".json"), args.push, args.dry_run)
+            repo = repo_root(repo_dir)
+            return manage(repo, login, action[0], action[1].strip().removesuffix(".json"), push, args.dry_run)
+        repo = None
+        if not args.dry_run:   # check git before anything is written
+            repo = repo_root(repo_dir)
+            missing = missing_identity(repo) if push else []
+            if missing:
+                raise setup_error(missing)
         run_dir = args.run_dir.expanduser().resolve()
         if not run_dir.is_dir():
             raise SubmitError(f"결과 폴더가 없다: {run_dir}")
@@ -529,7 +618,6 @@ def main(argv: list[str] | None = None) -> int:
             print(subs.dumps(data), end="")
             print("[dry_run] 아무것도 쓰지 않았다.")
             return 0
-        repo = repo_root((args.repo or KIT_ROOT).expanduser().resolve())
         target = repo / rel
         if target.is_file():
             old, _ = subs.load_submission(target)
@@ -553,8 +641,8 @@ def main(argv: list[str] | None = None) -> int:
 
         message = f"submit: {login}/{data['run_id']} (TPR {_pct(data['metrics']['tpr'])}, {data['payloads']})"
         cmds = push_commands(repo, rel, message)
-        if not args.push:
-            print("\n다음 명령으로 올린다 (또는 --push 를 붙여 다시 실행한다):")
+        if not push:
+            print("\n(--no_push) 다음 명령으로 올린다 (또는 --no_push 없이 다시 실행한다):")
             for c in cmds:
                 print("  " + _shell(c))
             print("이 컴퓨터에서 push 가 안 되면: 위 파일 하나를 push 되는 컴퓨터의 clone 에 같은 경로"
