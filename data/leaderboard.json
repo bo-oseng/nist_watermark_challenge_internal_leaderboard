@@ -1,7 +1,7 @@
 {
  "ok": true,
  "schema": "nist_bench_leaderboard_v1",
- "generated_at": "2026-12-17T01:08:37+00:00",
+ "generated_at": "2026-12-17T01:22:12+00:00",
  "kit_version": "1.2",
  "spec_version": "NIST_eval_v1",
  "score_version": "score_v2",
@@ -51,15 +51,177 @@
  "members": [
   {
    "name": "bo-oseng",
-   "n_runs": 1,
-   "n_comparable": 1,
+   "n_runs": 3,
+   "n_comparable": 3,
    "best_tpr": {
+    "0/64/256": 0.9910851746632996,
     "256": 0.995205018939394
    },
-   "last_submitted": "2026-12-17T00:34:36+00:00"
+   "last_submitted": "2026-12-17T01:21:56+00:00"
   }
  ],
  "runs": [
+  {
+   "member": "bo-oseng",
+   "run_id": "icip_dualbranch_main",
+   "method": "DualBranchSeal 원본 (ICIP 2026 제출)",
+   "payloads": "0/64/256",
+   "mode": "main",
+   "n_images": 200,
+   "kit_version": "bench",
+   "spec_version": "NIST_eval_v1",
+   "submitted": "2026-12-17T01:21:56+00:00",
+   "run_time_utc": "2026-12-16T13:33:19.151833+00:00",
+   "file": "submissions/bo-oseng/icip_dualbranch_main.json",
+   "tpr": 0.9910851746632996,
+   "fpr": 0.00998584054834055,
+   "auc": 0.9968288536405723,
+   "tau": 0.15605304419032448,
+   "mean_ber": 0.006986245900960154,
+   "ber_64": 0.003093749920990015,
+   "ber_256": 0.010878741880930293,
+   "exact_64": 0.9693985164141414,
+   "exact_256": 0.5165351280663781,
+   "psnr": 44.88550811530533,
+   "ssim": 0.9920535213787554,
+   "lpips": 0.0030355034205907334,
+   "r_lpips": 0.0007522450446776929,
+   "groups": {
+    "A": {
+     "tpr": 0.9997222222222222,
+     "ber": 0.004759128920587254
+    },
+    "B": {
+     "tpr": 1.0,
+     "ber": 0.003072916666666666
+    },
+    "C": {
+     "tpr": 0.9840833333333332,
+     "ber": 0.015281234112104452
+    },
+    "D": {
+     "tpr": 0.9982323232323231,
+     "ber": 0.0058432810753523586
+    },
+    "E": {
+     "tpr": 0.9974537037037038,
+     "ber": 0.009464702239452326
+    },
+    "F": {
+     "tpr": 0.9990277777777777,
+     "ber": 0.004472413427089149
+    },
+    "G": {
+     "tpr": 0.9998148148148148,
+     "ber": 0.0039966150195421555
+    },
+    "H": {
+     "tpr": 0.9503472222222222,
+     "ber": 0.027821115126967534
+    },
+    "clean": {
+     "tpr": 1.0,
+     "ber": 0.00290625
+    },
+    "L1": {
+     "tpr": 0.9991304347826085,
+     "ber": 0.0056314115054283045
+    },
+    "L2": {
+     "tpr": 0.9951360544217687,
+     "ber": 0.007953226210932987
+    },
+    "L3": {
+     "tpr": 0.9704081632653061,
+     "ber": 0.017685188226312855
+    },
+    "ICIP": {
+     "tpr": 0.9973076923076923,
+     "ber": 0.009075757226417559
+    }
+   }
+  },
+  {
+   "member": "bo-oseng",
+   "run_id": "pixelseal_main",
+   "method": "PixelSeal 원본 (Meta release)",
+   "payloads": "0/64/256",
+   "mode": "main",
+   "n_images": 200,
+   "kit_version": "bench",
+   "spec_version": "NIST_eval_v1",
+   "submitted": "2026-12-17T01:13:49+00:00",
+   "run_time_utc": "2026-12-16T13:38:42.842249+00:00",
+   "file": "submissions/bo-oseng/pixelseal_main.json",
+   "baseline": true,
+   "tpr": 0.9823318076599327,
+   "fpr": 0.008709220177970177,
+   "auc": 0.9932906633171997,
+   "tau": 0.15944410977713938,
+   "mean_ber": 0.0094859953947951,
+   "ber_64": 0.005247423999666528,
+   "ber_256": 0.01372456678992367,
+   "exact_64": 0.9468290494227994,
+   "exact_256": 0.4900821158008658,
+   "psnr": 46.120232657651776,
+   "ssim": 0.9943089971757169,
+   "lpips": 0.0013927465004962868,
+   "r_lpips": 0.0003919583058692903,
+   "groups": {
+    "A": {
+     "tpr": 0.9972222222222222,
+     "ber": 0.007745620544743418
+    },
+    "B": {
+     "tpr": 1.0,
+     "ber": 0.002621279761904762
+    },
+    "C": {
+     "tpr": 0.9788333333333332,
+     "ber": 0.01372316162198817
+    },
+    "D": {
+     "tpr": 0.9981313131313132,
+     "ber": 0.005875576396644478
+    },
+    "E": {
+     "tpr": 0.9769907407407409,
+     "ber": 0.020695825728348678
+    },
+    "F": {
+     "tpr": 0.99875,
+     "ber": 0.004693747013860773
+    },
+    "G": {
+     "tpr": 0.9993518518518517,
+     "ber": 0.004703267784655627
+    },
+    "H": {
+     "tpr": 0.9093749999999999,
+     "ber": 0.03632503475095376
+    },
+    "clean": {
+     "tpr": 1.0,
+     "ber": 0.0021875
+    },
+    "L1": {
+     "tpr": 0.9960144927536231,
+     "ber": 0.005967823178286566
+    },
+    "L2": {
+     "tpr": 0.9883673469387755,
+     "ber": 0.010714997195055235
+    },
+    "L3": {
+     "tpr": 0.9515646258503403,
+     "ber": 0.020891185491308747
+    },
+    "ICIP": {
+     "tpr": 0.9843589743589742,
+     "ber": 0.01530875850640464
+    }
+   }
+  },
   {
    "member": "bo-oseng",
    "run_id": "c3_lpips_sp_all_256_a5000x4",
@@ -152,6 +314,39 @@
  "archive": [
   {
    "member": "bo-oseng",
+   "run_id": "icip_dualbranch_main",
+   "method": "DualBranchSeal 원본 (ICIP 2026 제출)",
+   "payloads": "0/64/256",
+   "mode": "main",
+   "submitted": "2026-12-17T01:21:56+00:00",
+   "comparable": true,
+   "reasons": [],
+   "tpr": 0.9910851746632996,
+   "auc": 0.9968288536405723,
+   "mean_ber": 0.006986245900960154,
+   "psnr": 44.88550811530533,
+   "ssim": 0.9920535213787554,
+   "file": "submissions/bo-oseng/icip_dualbranch_main.json"
+  },
+  {
+   "member": "bo-oseng",
+   "run_id": "pixelseal_main",
+   "method": "PixelSeal 원본 (Meta release)",
+   "payloads": "0/64/256",
+   "mode": "main",
+   "submitted": "2026-12-17T01:13:49+00:00",
+   "comparable": true,
+   "reasons": [],
+   "tpr": 0.9823318076599327,
+   "auc": 0.9932906633171997,
+   "mean_ber": 0.0094859953947951,
+   "psnr": 46.120232657651776,
+   "ssim": 0.9943089971757169,
+   "file": "submissions/bo-oseng/pixelseal_main.json",
+   "baseline": true
+  },
+  {
+   "member": "bo-oseng",
    "run_id": "c3_lpips_sp_all_256_a5000x4",
    "method": "DualBranchSeal c3 (dino learned, lpips, shiftpad)",
    "payloads": "256",
@@ -168,8 +363,8 @@
   }
  ],
  "counts": {
-  "total_runs": 1,
-  "comparable_runs": 1,
+  "total_runs": 3,
+  "comparable_runs": 3,
   "not_comparable_runs": 0
  },
  "repo": "bo-oseng/nist_watermark_challenge_internal_leaderboard"

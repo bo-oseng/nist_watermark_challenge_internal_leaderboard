@@ -11,6 +11,11 @@ A submission is one JSON file written by scripts/submit_result.py:
     submissions/<GitHub 아이디>/<run_id>.json      schema "nist_bench_submission_v1"
 Optional key "visibility": "public" (default) or "hidden". A hidden run stays in git but is left out of
 leaderboard.json, results.csv, the public copy and the web page (scripts/submit_result.py --hide / --unhide).
+Optional key "baseline": true marks a reference run (for example an untuned public release). It is ranked like any
+other run; the web page shows a "기준선" badge and the podium skips it.
+Optional key "note": a short public text (<= 200 chars), for example how a run was derived. Shown as a tooltip.
+mode "main" (clean + 157 main settings) and "all" (+ diag, ext) give the same headline numbers: score.py takes tau
+from the clean+main negatives and the overall/A-H numbers from group "main" only. Both are comparable.
 The GitHub Actions workflow (.github/workflows/pages.yml) runs validate, check-changes, check-kit and build, and
 deploys the web leaderboard (site/index.html + the built data) to GitHub Pages. On a push to main the bot
 (github-actions[bot]) also commits data/leaderboard.json and data/results.csv when they changed ("[skip ci]").
@@ -77,7 +82,8 @@ TOP_KEYS = {
     "comparable": bool, "not_comparable_reasons": list, "metrics": dict, "groups": dict,
     "run_time_utc": str, "submitted_utc": str, "summary_sha256": str, "submit_tool": str,
 }
-OPTIONAL_KEYS = {"visibility": str}    # "public" (default) or "hidden"
+OPTIONAL_KEYS = {"visibility": str, "baseline": bool, "note": str}   # "public"|"hidden"; reference run; short text
+MAX_NOTE = 200
 # metric: (low, high) allowed range; None = any finite number
 METRICS = {
     "tpr": (0, 1), "fpr": (0, 1), "auc": (0, 1), "tau": None, "mean_ber": (0, 1), "ber_64": (0, 1),
@@ -123,6 +129,8 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
         return errs
     if data["schema"] != SCHEMA:
         errs.append(f"schema 가 {SCHEMA} 가 아니다")
+    if "note" in data and (not data["note"].strip() or len(data["note"]) > MAX_NOTE or CONTROL_RE.search(data["note"])):
+        errs.append(f"note: 비어 있지 않은 한 줄, {MAX_NOTE}자 이내")
     if "visibility" in data and data["visibility"] not in VISIBILITY:
         errs.append(f"visibility: \"public\" 또는 \"hidden\" ({data['visibility']!r})")
     if not GH_LOGIN_RE.match(data["github"]):
@@ -360,6 +368,10 @@ def _site_run(item: dict) -> dict:
            "mode": d["mode"], "n_images": d["n_images"], "kit_version": d["kit_version"],
            "spec_version": d["spec_version"], "submitted": d["submitted_utc"], "run_time_utc": d["run_time_utc"] or None,
            "file": item["path"]}
+    if d.get("baseline") is True:
+        run["baseline"] = True
+    if d.get("note"):
+        run["note"] = d["note"]
     run.update({k: m[k] for k in METRICS})
     run["groups"] = {g: d["groups"][g] for g in GROUPS if g in d["groups"]}
     return run
@@ -370,7 +382,8 @@ def _archive_row(item: dict) -> dict:
     return {"member": d["github"], "run_id": d["run_id"], "method": d["method"], "payloads": d["payloads"],
             "mode": d["mode"], "submitted": d["submitted_utc"], "comparable": d["comparable"],
             "reasons": d["not_comparable_reasons"][:5], "tpr": m["tpr"], "auc": m["auc"], "mean_ber": m["mean_ber"],
-            "psnr": m["psnr"], "ssim": m["ssim"], "file": item["path"]}
+            "psnr": m["psnr"], "ssim": m["ssim"], "file": item["path"],
+            **({"baseline": True} if d.get("baseline") is True else {}), **({"note": d["note"]} if d.get("note") else {})}
 
 
 def _when(item: dict) -> float:
@@ -415,7 +428,7 @@ def build_data(items: list[dict], kit_version: str | None, repo: str | None = No
     return data
 
 
-CSV_COLUMNS = (["github", "run_id", "method", "payloads", "mode", "comparable"] + list(METRICS)
+CSV_COLUMNS = (["github", "run_id", "method", "payloads", "mode", "comparable", "baseline"] + list(METRICS)
                + [f"tpr_{g}" for g in CATEGORIES] + ["n_images", "kit_version", "submitted_utc", "file"])
 
 
@@ -436,7 +449,7 @@ def build_csv(items: list[dict]) -> str:
     w.writerow(CSV_COLUMNS)
     for it in sorted(public_items(items), key=lambda it: (-_when(it), it["path"])):
         d, m = it["data"], it["data"]["metrics"]
-        row = [d["github"], d["run_id"], d["method"], d["payloads"], d["mode"], d["comparable"]]
+        row = [d["github"], d["run_id"], d["method"], d["payloads"], d["mode"], d["comparable"], d.get("baseline") is True]
         row += [m[k] for k in METRICS]
         row += [(d["groups"].get(g) or {}).get("tpr") for g in CATEGORIES]
         row += [d["n_images"], d["kit_version"], d["submitted_utc"], it["path"]]

@@ -18,7 +18,7 @@ Images are not in git. Get them with `python scripts/download_data.py --val_only
 
 - Run options (see the full list below): GPU / CPU / batch / path / name options.
 - `--payload_lengths` (any subset of `0,64,256`). Results are compared only within the same length set.
-- `--mode main` or `--mode all`. Both are standard. Compare only runs with the same mode.
+- `--mode main` or `--mode all`. Both are standard and ranked together: `all` only adds the diag/ext attacks, and the headline numbers (TPR@1%FPR, AUC, BER, tau) come from the same clean+main settings in both modes.
 - The user's own adapter / decoder / embedder files and their weights. Put them outside the kit, or in `scripts/adapters/` (for example a copy of `embed_template.py` or `decoder_template.py`). Do NOT put them in `scripts/` itself.
 - Paths given through arguments (`--submission_dir`, `--adapter`, `--adapter_kwargs`).
 - Installing missing Python packages. Prefer the versions in `requirements.txt`. Other versions are allowed: they only cause a warning.
@@ -92,7 +92,9 @@ Internal options (the kit passes them to its own GPU sub-processes; never set th
 |---|---|---|
 | `--run_dir DIR` | required | 채점이 끝난 결과 폴더 (`summary.json`이 있어야 한다) |
 | `--github LOGIN` | required | 사용자의 GitHub 아이디 (`submissions/<LOGIN>/` 폴더). 없으면 환경 변수 `NIST_BENCH_GITHUB` |
-| `--method TEXT` | OK | 웹 리더보드의 "방법" (120자 이내, 기본: 모델 이름) |
+| `--method TEXT` | OK | 웹 리더보드의 "방법" (120자 이내). 기본: 제출 시각 `YYYYMMDD-HHMMSS` (예: `20261217-104512`) |
+| `--note TEXT` | OK | 짧은 공개 메모 (200자 이내, 경로 금지). 웹 툴팁에 보인다 |
+| `--baseline` | OK (kit maintainers) | 기준선 실행으로 표시 (`"baseline": true`, 「기준선」 배지, 시상대에서 빠진다) |
 | `--run_id NAME` | OK | 파일 이름 (기본: 결과 폴더 이름) |
 | `--replace` | OK | 같은 run_id 의 내 제출 파일을 바꾼다 |
 | `--push` | OK | 파일을 쓴 뒤 `git add` / `commit` / `pull --rebase` / `push` |

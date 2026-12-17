@@ -18,6 +18,10 @@ Writes  submissions/<GitHub 아이디>/<run_id>.json in the git repo (default: t
         No GPU name, no paths, no notes. Then prints (or with --push runs) git add / commit / push.
         GitHub Actions checks the file and rebuilds the web leaderboard. Not comparable runs may be submitted too:
         they appear in the "전체 기록" list only, never in the ranking.
+Default method name (no --method): the submit time in local time, YYYYMMDD-HHMMSS (e.g. 20261217-104512).
+        Re-submitting the same run_id without --method keeps the method name already in the file.
+--note TEXT: a short public note (<= 200 chars, no paths), e.g. how the run was derived.
+--baseline: mark a reference run ("baseline": true, e.g. an untuned public release; web page badge "기준선").
 --out PATH: write only the file (PATH = a folder, or a file name <run_id>.json). No git. Upload that file on the
         web: https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard/upload/main/submissions/<아이디>
 --hide / --unhide / --delete RUN_ID: change one file in your own folder (submissions/<아이디>/RUN_ID.json) and make
@@ -206,6 +210,11 @@ def comparability(summary: dict, meta: dict, run_dir: Path, n_images, n_expected
     return comparable and not uniq, uniq[:20], notes
 
 
+def default_method() -> str:
+    """Method name when --method is not given: the submit time, local time, YYYYMMDD-HHMMSS."""
+    return datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
+
+
 def build_submission(run_dir: Path, github: str, method: str | None, run_id: str | None) -> tuple[dict, list[str]]:
     """(submission dict in the file format of scripts/submissions.py, notes for the screen)."""
     summary_path = run_dir / "summary.json"
@@ -256,7 +265,7 @@ def build_submission(run_dir: Path, github: str, method: str | None, run_id: str
         "schema": subs.SCHEMA,
         "github": github,
         "run_id": run_id,
-        "method": _clean_text(method or model or run_id, MAX_METHOD) or run_id,
+        "method": _clean_text(method or "", MAX_METHOD) or default_method(),
         "model": model,
         "source": "kit" if ki else "bench",
         "kit_version": str(ki.get("kit_version") or "bench") if ki else "bench",
@@ -320,6 +329,10 @@ def print_preview(data: dict, rel: str) -> None:
     print(f"  BER 64/256 {_pct(m['ber_64'])} / {_pct(m['ber_256'])}   "
           f"완전복원 64/256 {_pct(m['exact_64'])} / {_pct(m['exact_256'])}")
     print(f"  PSNR {_fix(m['psnr'], 2)} dB  SSIM {_fix(m['ssim'])}")
+    if data.get("note"):
+        print(f"  메모           {data['note']}")
+    if data.get("baseline"):
+        print("  기준선         예 (웹에 「기준선」 배지, 순위에는 들어가고 시상대에서는 빠진다)")
     if data["comparable"]:
         print("  비교 가능      예 (웹 리더보드 순위에 들어간다)")
     else:
@@ -430,7 +443,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run_dir", type=Path, default=None, help="채점이 끝난 결과 폴더 (runs/<이름>). 제출할 때 꼭 준다")
     ap.add_argument("--github", default=None,
                     help=f"내 GitHub 아이디 (폴더 이름이 된다). 없으면 환경 변수 {ENV_GITHUB}")
-    ap.add_argument("--method", default=None, help=f"방법 이름, {MAX_METHOD}자 이내 (기본: 모델 이름)")
+    ap.add_argument("--method", default=None,
+                    help=f"방법 이름, {MAX_METHOD}자 이내 (기본: 제출 시각 YYYYMMDD-HHMMSS, 예: 20261217-104512)")
+    ap.add_argument("--note", default=None, help="짧은 공개 메모 (200자 이내, 경로 금지). 예: 어떻게 만든 실행인지")
+    ap.add_argument("--baseline", action="store_true",
+                    help='기준선(참고용) 실행으로 표시한다 ("baseline": true, 웹에 「기준선」 배지, 시상대에서 빠진다)')
     ap.add_argument("--run_id", default=None, help="파일 이름으로 쓸 실행 이름 (기본: 결과 폴더 이름)")
     ap.add_argument("--repo", type=Path, default=None, help="파일을 쓸 팀 저장소 clone (기본: 이 키트가 든 저장소)")
     ap.add_argument("--replace", action="store_true", help="같은 run_id 의 내 제출 파일을 새 내용으로 바꾼다")
@@ -444,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     act.add_argument("--delete", metavar="RUN_ID", help="내 제출 파일을 지운다 (git 기록에는 남는다). 커밋 1개")
     args = ap.parse_args(argv)
     action = next(((a, getattr(args, a)) for a in ("hide", "unhide", "delete") if getattr(args, a)), None)
-    if action and (args.run_dir or args.out or args.method or args.run_id or args.replace):
+    if action and (args.run_dir or args.out or args.method or args.run_id or args.replace or args.baseline or args.note):
         ap.error("--hide / --unhide / --delete 에는 --github, --repo, --push, --dry_run 만 같이 쓴다")
     if not action and args.run_dir is None:
         ap.error("--run_dir 가 필요하다 (또는 --hide / --unhide / --delete RUN_ID)")
@@ -467,6 +484,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.method and len(args.method) > MAX_METHOD:
             raise SubmitError(f"--method 가 너무 길다 ({len(args.method)}자, 최대 {MAX_METHOD}자).")
         data, notes = build_submission(run_dir, login, args.method, args.run_id)
+        if args.baseline:
+            data["baseline"] = True
+        if args.note is not None:
+            note = _clean_text(args.note, 10 ** 6)
+            if not note or len(note) > subs.MAX_NOTE:
+                raise SubmitError(f"--note 는 비어 있지 않고 {subs.MAX_NOTE}자 이내 ({len(note)}자).")
+            if PATH_RE.search(note):
+                raise SubmitError("--note 에 경로를 쓰지 않는다 (공개 저장소).")
+            data["note"] = note
         rel = f"{subs.SUBMISSIONS_DIR}/{login}/{data['run_id']}.json"
         problems = subs.validate_submission(data, rel)
         if problems:
@@ -493,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
             old, _ = subs.load_submission(target)
             if isinstance(old, dict) and "visibility" in old:   # re-submitting keeps hide / show as it was
                 data["visibility"] = old["visibility"]
+            if isinstance(old, dict) and not args.method and isinstance(old.get("method"), str):
+                data["method"] = old["method"]                  # no --method: keep the name already given
             if isinstance(old, dict) and _same_except_time(old, data):
                 print(f"이미 같은 내용의 파일이 있다: {target} (바꾸지 않았다)")
                 data = old

@@ -13,6 +13,8 @@
   제출하기 = 방문자의 GitHub 아이디를 한 번 묻고 localStorage 에 기억한다 (로그인 아님, 토큰 없음, GitHub API 쓰기 없음).
   그 아이디의 줄에는 "숨기기" (GitHub 편집 페이지) 와 "삭제" (GitHub 삭제 페이지) 링크가 붙는다. 실제 권한은 GitHub 가 본다.
   제출자 = GitHub 아이디: 프로필 사진은 github.com/<아이디>.png (못 받으면 색 동그라미에 첫 글자).
+  탭 두 개: #leaderboard (시상대, 표, 전체 기록) / #attacks (공격 그룹별 TPR 표, 그룹 TPR 로 정렬). 주소의 # 로 바로 연다.
+  "baseline": true 인 제출 = 기준선: 순위에는 그대로 들어가고 「기준선」 배지가 붙는다. 시상대(1~3위 카드)에서는 빠진다.
   외부 라이브러리 없음. 데이터의 글자는 모두 textContent 로 넣는다 (HTML 로 해석하지 않는다).
 -->
 <style>
@@ -134,6 +136,7 @@ td.act a:last-child { margin-right: 0; }
 td.act a.mine { color: var(--err-fg); }
 .acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .me { font-size: 12px; color: var(--muted); }
+.acts > span:empty { display: none; }
 .me button { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 .btn { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--primary);
   background: var(--primary); color: var(--primary-fg); cursor: pointer; text-decoration: none; display: inline-block; }
@@ -154,6 +157,18 @@ dialog.modal input { font: inherit; width: 100%; padding: 7px 10px; border-radiu
 dialog.modal .small { font-size: 12px; color: var(--muted); }
 dialog.modal .err { color: var(--err-fg); font-size: 12px; min-height: 1em; }
 dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs a { padding: 8px 16px; font-weight: 600; font-size: 14px; color: var(--muted); text-decoration: none;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 6px 6px 0 0; }
+.tabs a:hover { color: var(--fg); background: var(--chip-hover); }
+.tabs a[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+.panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel[hidden] { display: none; }
+.bl { display: inline-block; font-family: system-ui, sans-serif; font-size: 10.5px; font-weight: 600; padding: 0 6px; margin-left: 6px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--rk-bg); color: var(--muted); vertical-align: 1px; white-space: nowrap; }
+.heat th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.heat th button:hover { color: var(--fg); text-decoration: underline; }
+.heat td.h.sel { outline: 2px solid var(--primary); outline-offset: -2px; }
 .foot { font-size: 11.5px; color: var(--muted); }
 .foot p { margin: 2px 0; }
 @media (max-width: 640px) {
@@ -163,6 +178,8 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
   .lab { width: auto; padding-top: 0; }
   th, td { padding: 6px 6px; }
   .pod .v { font-size: 20px; }
+  .tabs a { flex: 1; text-align: center; padding: 8px 6px; }
+  .top .acts { width: 100%; justify-content: flex-start; }
 }
 </style>
 </head>
@@ -180,30 +197,39 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     </div>
   </div>
 
+  <nav class="tabs" role="tablist" aria-label="화면 고르기">
+    <a role="tab" id="tab-leaderboard" href="#leaderboard" aria-controls="panel-leaderboard" aria-selected="true">리더보드</a>
+    <a role="tab" id="tab-attacks" href="#attacks" aria-controls="panel-attacks" aria-selected="false">공격 그룹별</a>
+  </nav>
+
   <div class="box ctl" aria-label="보기 설정">
     <div class="row"><span class="lab" id="lab-grp">비트 조합</span><div class="chips" id="grp" role="group" aria-labelledby="lab-grp"></div></div>
     <div class="row"><span class="lab" id="lab-met">정렬 기준</span><div class="chips" id="met" role="group" aria-labelledby="lab-met"></div></div>
     <div class="row"><span class="lab" id="lab-who">제출자</span><div class="chips" id="who" role="group" aria-labelledby="lab-who"></div></div>
   </div>
 
-  <div class="podium" id="podium"></div>
+  <section class="panel" id="panel-leaderboard" role="tabpanel" aria-labelledby="tab-leaderboard">
+    <div class="podium" id="podium"></div>
 
-  <div class="box">
-    <h2><span id="ttl">전체 제출</span><small>열 이름을 눌러도 정렬이 바뀌어요</small></h2>
-    <div class="scroll" id="board"></div>
-    <div class="note" id="board-note"></div>
-  </div>
+    <div class="box">
+      <h2><span id="ttl">전체 제출</span><small>열 이름을 눌러도 정렬이 바뀌어요</small></h2>
+      <div class="scroll" id="board"></div>
+      <div class="note" id="board-note"></div>
+    </div>
 
-  <div class="box">
-    <h2><span>공격 그룹별 TPR (어디에 약한지)</span><small>위 표와 같은 제출, 같은 순서 · 칸 = TPR@1%FPR (%)</small></h2>
-    <div class="scroll" id="heat"></div>
-    <div class="legend" id="heat-legend"></div>
-  </div>
+    <details class="box" id="archive">
+      <summary>전체 기록<small id="archive-sum">지금까지 올라온 제출 모두 (비교 불가 포함)</small></summary>
+      <div id="archive-body"></div>
+    </details>
+  </section>
 
-  <details class="box" id="archive">
-    <summary>전체 기록<small id="archive-sum">지금까지 올라온 제출 모두 (비교 불가 포함)</small></summary>
-    <div id="archive-body"></div>
-  </details>
+  <section class="panel" id="panel-attacks" role="tabpanel" aria-labelledby="tab-attacks" hidden>
+    <div class="box">
+      <h2><span id="heat-ttl">공격 그룹별 TPR (어디에 약한지)</span><small>칸 = TPR@1%FPR (%) · 열 이름을 누르면 그 그룹 순으로 정렬</small></h2>
+      <div class="scroll" id="heat"></div>
+      <div class="legend" id="heat-legend"></div>
+    </div>
+  </section>
 
   <div class="foot" id="foot"></div>
 </div>
@@ -223,7 +249,7 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
   var HEAT_LO = 0.90, HEAT_HI = 0.99;    // 빨강 ≤90%, 초록 ≥99%
   var GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
   var PAYLOAD_ORDER = ['0/64/256', '0/64', '0/256', '64/256', '0', '64', '256'];
-  var state = { data: null, grp: null, met: 'tpr', who: {}, login: null };
+  var state = { data: null, grp: null, met: 'tpr', hmet: 'tpr', tab: 'leaderboard', who: {}, login: null };
   var FILE_RE = /^submissions\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json$/;
   var REPO_DEFAULT = 'bo-oseng/nist_watermark_challenge_internal_leaderboard';
   var REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
@@ -386,8 +412,10 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     function u(x, y) { return (isNum(x) ? x : Infinity) - (isNum(y) ? y : Infinity); }
     return d(a.tpr, b.tpr) || d(a.auc, b.auc) || u(a.mean_ber, b.mean_ber) || (timeOf(b.submitted) - timeOf(a.submitted));
   }
-  function ranked() {
-    var m = metric(state.met), on = filterOn();
+  function heatMetrics() { return allMetrics().filter(function (m) { return m.k === 'tpr' || m.attack; }); }
+  function sortKey() { return state.tab === 'attacks' ? state.hmet : state.met; }
+  function ranked(k) {
+    var m = metric(k == null ? state.met : k), on = filterOn();
     var list = groupRuns().filter(function (r) { return !on || state.who[key(r.member)]; });
     var has = list.filter(function (r) { return isNum(val(r, m)); });
     has.sort(function (a, b) {
@@ -415,11 +443,16 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     });
 
     var mt = $('met'); clear(mt);
-    var avail = metricsAvailable(groupRuns()).filter(function (m) { return m.rank !== false; });
-    var sepDone = false;
+    var heatTab = state.tab === 'attacks';
+    var avail = metricsAvailable(groupRuns()).filter(function (m) {
+      return heatTab ? (m.k === 'tpr' || m.attack) : m.rank !== false;
+    });
+    var sepDone = false, cur = sortKey();
     avail.forEach(function (m) {
       if (m.attack && !sepDone) { mt.appendChild(el('span', 'sep', '공격 그룹 TPR:')); sepDone = true; }
-      var c = chip(m.chip || m.t, m.k === state.met, function () { state.met = m.k; });
+      var c = chip(m.chip || (heatTab && m.k === 'tpr' ? '종합 TPR' : m.t), m.k === cur, function () {
+        if (state.tab === 'attacks') state.hmet = m.k; else state.met = m.k;
+      });
       c.title = m.t + (m.hi ? ' (높을수록 좋음)' : ' (낮을수록 좋음)');
       mt.appendChild(c);
     });
@@ -441,12 +474,20 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
 
   // ---------------------------------------------------------------- podium + table
   function rankBadge(i) { return el('span', 'rk' + (i < 3 ? ' g' + (i + 1) : ''), i + 1); }
+  function baselineBadge(r) {
+    if (!r || r.baseline !== true) return null;
+    var b = el('span', 'bl', '기준선');
+    b.title = '기준선 (참고용 실행): 순위에는 들어가고 시상대에서는 빠져요';
+    return b;
+  }
   function methodCell(r) {
     var td = el('td', 'l meth', r.method || '—');
+    var bb = baselineBadge(r); if (bb) td.appendChild(bb);
     var bits = ['run_id ' + (r.run_id || '—')];
     if (r.mode) bits.push('모드 ' + r.mode);
     if (isNum(r.n_images)) bits.push('이미지 ' + r.n_images + '장');
     if (r.kit_version) bits.push('kit ' + r.kit_version);
+    if (r.note) bits.push(r.note);
     td.title = bits.join(' · ');
     return td;
   }
@@ -463,7 +504,7 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
 
   function renderPodium(res) {
     var p = $('podium'); clear(p);
-    res.rows.slice(0, 3).forEach(function (r, i) {
+    res.rows.filter(function (r) { return r.baseline !== true; }).slice(0, 3).forEach(function (r, i) {
       var c = el('div', 'pod');
       c.appendChild(el('span', 'r g' + (i + 1), (i + 1) + '위'));
       var n = el('div', 'n'); n.appendChild(who(r.member, true, true)); c.appendChild(n);
@@ -545,11 +586,29 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     groups.forEach(function (g) {
       var s = el('span'); s.appendChild(el('b', null, g.key)); s.appendChild(document.createTextNode(' ' + g.name)); legend.appendChild(s);
     });
-    if (!res.rows.length) { box.appendChild(el('div', 'empty', '보여 줄 제출이 없어요.')); return; }
+    var t = '공격 그룹별 TPR · ' + res.metric.t + ' 순';
+    if (state.grp) t += ' · ' + state.grp + ' 비트';
+    if (filterOn()) t += ' · 필터: ' + chosen().join(', ');
+    $('heat-ttl').textContent = t;
+    if (!groupRuns().length) { box.appendChild(el('div', 'empty', '이 비트 조합에는 아직 비교 가능한 제출이 없어요.')); return; }
+    if (!res.rows.length) { box.appendChild(el('div', 'empty', '보여 줄 제출이 없어요. "필터 해제"를 누르거나 다른 정렬 기준을 골라요.')); return; }
+    var cols = [{ k: 'tpr', label: '종합', title: 'TPR@1%FPR (A~H 같은 무게)', get: function (r) { return isNum(r.tpr) ? r.tpr : null; } }]
+      .concat(groups.map(function (g) {
+        return { k: 'atk_' + g.key, label: g.key + ' ' + (g.short || ''), title: g.name, get: function (r) { return groupTpr(r, g.key); } };
+      }));
     var table = el('table', 'heat'), thead = el('thead'), hr = el('tr');
     hr.appendChild(el('th', 'l', '#'));
     hr.appendChild(el('th', 'l', '제출자 · 방법'));
-    groups.forEach(function (g) { var th = el('th', null, g.key + ' ' + (g.short || '')); th.title = g.name; hr.appendChild(th); });
+    cols.forEach(function (c) {
+      var th = el('th', c.k === res.metric.k ? 'sel' : null);
+      var b = el('button', null, c.label + (c.k === res.metric.k ? ' ↓' : ''));
+      b.type = 'button';
+      b.title = c.title + ' 기준으로 정렬 (높을수록 좋음)';
+      b.addEventListener('click', function () { state.hmet = c.k; draw(); });
+      th.appendChild(b);
+      if (c.k === res.metric.k) th.setAttribute('aria-sort', 'descending');
+      hr.appendChild(th);
+    });
     thead.appendChild(hr); table.appendChild(thead);
     var tbody = el('tbody');
     res.rows.forEach(function (r, i) {
@@ -557,13 +616,16 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
       var tdr = el('td', 'l'); tdr.appendChild(rankBadge(i)); tr.appendChild(tdr);
       var first = el('td', 'l'), w = who(r.member, true);
       w.appendChild(el('span', null, '·'));
-      w.appendChild(el('span', 'meth', r.method || '—'));
+      var mspan = el('span', 'meth', r.method || '—');
+      mspan.title = 'run_id ' + (r.run_id || '—') + (r.mode ? ' · 모드 ' + r.mode : '') + (r.note ? ' · ' + r.note : '');
+      w.appendChild(mspan);
+      var bb = baselineBadge(r); if (bb) w.appendChild(bb);
       first.appendChild(w); tr.appendChild(first);
-      groups.forEach(function (g) {
-        var v = groupTpr(r, g.key);
-        var td = el('td', 'h' + (isNum(v) ? '' : ' na'), heatText(v));
+      cols.forEach(function (c) {
+        var v = c.get(r);
+        var td = el('td', 'h' + (isNum(v) ? '' : ' na') + (c.k === res.metric.k ? ' sel' : ''), heatText(v));
         if (isNum(v)) td.style.setProperty('--hue', String(heatHue(v)));
-        td.title = g.key + ' ' + g.name + ': ' + pct(v);
+        td.title = c.label + ' ' + c.title + ': ' + pct(v);
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
@@ -618,7 +680,7 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
       var h = el('h3'); h.appendChild(who(g.name, true, true)); h.appendChild(el('small', null, g.rows.length + '개'));
       sec.appendChild(h);
       var sc = el('div', 'scroll'), table = el('table'), thead = el('thead'), hr = el('tr');
-      [['제출 시각', 'l'], ['비트 조합', 'l'], ['방법', 'l'], ['run_id', 'l'], ['비교', 'l'], ['TPR@1%FPR'], ['AUC'], ['PSNR'], ['파일', 'l']].forEach(function (c) {
+      [['제출 시각', 'l'], ['비트 조합', 'l'], ['모드', 'l'], ['방법', 'l'], ['run_id', 'l'], ['비교', 'l'], ['TPR@1%FPR'], ['AUC'], ['PSNR'], ['파일', 'l']].forEach(function (c) {
         hr.appendChild(el('th', c[1] || null, c[0]));
       });
       thead.appendChild(hr); table.appendChild(thead);
@@ -627,7 +689,13 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
         var tr = el('tr');
         tr.appendChild(el('td', 'l', when(r.submitted)));
         tr.appendChild(el('td', 'l', r.payloads || '—'));
-        tr.appendChild(el('td', 'l meth', r.method || '—'));
+        var md = el('td', 'l', r.mode || '—');
+        if (r.mode === 'main' || r.mode === 'all') md.title = r.mode === 'main' ? '공격 158종 (clean + main)' : '공격 180종 (main + diag + ext). 순위 숫자는 main 과 같은 정의';
+        tr.appendChild(md);
+        var mt2 = el('td', 'l meth', r.method || '—');
+        if (r.note) mt2.title = r.note;
+        var bb = baselineBadge(r); if (bb) mt2.appendChild(bb);
+        tr.appendChild(mt2);
         tr.appendChild(el('td', 'l meth', r.run_id || '—'));
         var cmp = el('td', 'l', r.comparable ? '가능' : '불가');
         if (!r.comparable) {
@@ -742,7 +810,9 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     var ol = $('modal-body').firstChild;
     ol.appendChild(li(['평가가 끝난 서버에서 제출 파일을 만들어요:']));
     ol.lastChild.appendChild(el('pre', null, cmd));
-    ol.lastChild.appendChild(para([code('<run_id>.json'), ' 파일 하나가 생겨요. 파일 이름과 내용은 고치지 않아요.'], 'small'));
+    ol.lastChild.appendChild(para([code('<run_id>.json'), ' 파일 하나가 생겨요. 파일 이름과 내용은 고치지 않아요. ',
+      code('--method'), ' 를 안 주면 제출 시각(예: ', code('20261217-104512'), ')이 방법 이름이 돼요. 이름을 정하려면 ',
+      code('--method "내 모델 v2"'), '.'], 'small'));
     ol.appendChild(li(['「업로드 페이지 열기」를 눌러요. 내 폴더 ', code('submissions/' + login + '/'),
       ' 업로드 화면이 열려요. 파일을 끌어 놓고 「Commit changes」를 눌러요.']));
     ol.appendChild(li(['몇 분 뒤 GitHub Actions 가 파일을 검사하고 리더보드를 다시 만들어요. ' +
@@ -780,13 +850,27 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
   function draw() {
     var groups = groupsPresent();
     if (groups.indexOf(state.grp) < 0) state.grp = groups.length ? groups[0] : null;
-    var avail = metricsAvailable(groupRuns()).filter(function (m) { return m.rank !== false; });
-    if (!avail.some(function (m) { return m.k === state.met; })) state.met = 'tpr';
+    var avail = metricsAvailable(groupRuns());
+    if (!avail.some(function (m) { return m.k === state.met && m.rank !== false; })) state.met = 'tpr';
+    if (!avail.some(function (m) { return m.k === state.hmet && (m.k === 'tpr' || m.attack); })) state.hmet = 'tpr';
     renderControls();
-    var res = ranked();
+    var res = ranked(state.met);
     renderPodium(res);
     renderTable(res);
-    renderHeat(res);
+    renderHeat(ranked(state.hmet));
+  }
+
+  // ---------------------------------------------------------------- 탭 (#leaderboard / #attacks)
+  function applyTab() {
+    var h = String(location.hash || '').replace(/^#/, '');
+    state.tab = h === 'attacks' ? 'attacks' : 'leaderboard';
+    ['leaderboard', 'attacks'].forEach(function (t) {
+      var on = t === state.tab;
+      $('tab-' + t).setAttribute('aria-selected', on ? 'true' : 'false');
+      $('tab-' + t).tabIndex = on ? 0 : -1;
+      $('panel-' + t).hidden = !on;
+    });
+    document.documentElement.setAttribute('data-tab', state.tab);
   }
 
   function render(d) {
@@ -814,6 +898,15 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
   });
   state.login = getLogin();
   renderMe();
+  applyTab();
+  window.addEventListener('hashchange', function () { applyTab(); if (state.data) draw(); });
+  ['leaderboard', 'attacks'].forEach(function (t, i, all) {     // 화살표 키로 탭 옮기기
+    $('tab-' + t).addEventListener('keydown', function (ev) {
+      if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+      var next = all[(i + (ev.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+      location.hash = next; $('tab-' + next).focus();
+    });
+  });
   $('submit-btn').addEventListener('click', startSubmit);
   $('modal').addEventListener('click', function (ev) { if (ev.target === $('modal')) closeModal(); });   // 바깥 클릭
   if (!window.fetch) { fail('이 브라우저는 fetch 를 지원하지 않아요'); return; }
