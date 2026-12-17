@@ -354,17 +354,18 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
   }
 
   // ---------------------------------------------------------------- metrics
-  // hi: true = 높을수록 좋다. rank: false = 정렬 기준으로 고를 수 없다 (FPR 은 1% 근처가 정상).
+  // NIST 평가 계획 부록 A 의 지표만 (bit accuracy = 1 - BER 이라 BER 만). hi: true = 높을수록 좋다.
   var BASE_METRICS = [
     { k: 'tpr', t: 'TPR@1%FPR', hi: true, f: function (v) { return pct(v); }, always: true },
+    { k: 'fpr', t: 'FPR', hi: false, f: function (v) { return pct(v); }, always: true },
     { k: 'auc', t: 'AUC', hi: true, f: function (v) { return fix(v, 4); }, always: true },
-    { k: 'fpr', t: 'FPR', hi: false, f: function (v) { return pct(v); }, rank: false, always: true },
+    { k: 'brier', t: 'Brier', hi: false, f: function (v) { return fix(v, 4); } },
     { k: 'ber_64', t: 'BER 64', hi: false, f: function (v) { return pct(v); } },
     { k: 'ber_256', t: 'BER 256', hi: false, f: function (v) { return pct(v); } },
-    { k: 'exact_64', t: '완전복원 64', hi: true, f: function (v) { return pct(v, 1); } },
-    { k: 'exact_256', t: '완전복원 256', hi: true, f: function (v) { return pct(v, 1); } },
     { k: 'psnr', t: 'PSNR', hi: true, f: function (v) { return fix(v, 2); }, always: true },
-    { k: 'ssim', t: 'SSIM', hi: true, f: function (v) { return fix(v, 4); }, always: true }
+    { k: 'ssim', t: 'SSIM', hi: true, f: function (v) { return fix(v, 4); }, always: true },
+    { k: 'lpips', t: 'LPIPS', hi: false, f: function (v) { return fix(v, 5); } },
+    { k: 'r_lpips', t: 'R-LPIPS', hi: false, f: function (v) { return fix(v, 5); } }
   ];
   function attackGroups() {
     var g = state.data && state.data.attack_groups;
@@ -445,7 +446,7 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     var mt = $('met'); clear(mt);
     var heatTab = state.tab === 'attacks';
     var avail = metricsAvailable(groupRuns()).filter(function (m) {
-      return heatTab ? (m.k === 'tpr' || m.attack) : m.rank !== false;
+      return heatTab ? (m.k === 'tpr' || m.attack) : true;
     });
     var sepDone = false, cur = sortKey();
     avail.forEach(function (m) {
@@ -524,7 +525,7 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     var note = $('board-note'); clear(note);
     note.appendChild(el('p', null, m.t + ': ' + (m.hi ? '높을수록 좋아요.' : '낮을수록 좋아요.') +
       ' 기본 정렬은 TPR@1%FPR 높은 순 (같으면 AUC 높은 순 → 평균 BER 낮은 순). 종합 점수는 따로 없어요.'));
-    note.appendChild(el('p', null, 'FPR 은 1% 근처가 정상이라 정렬 기준에서 뺐어요. TPR 막대는 ' + BAR_MIN * 100 + '%~' + BAR_MAX * 100 +
+    note.appendChild(el('p', null, 'TPR 막대는 ' + BAR_MIN * 100 + '%~' + BAR_MAX * 100 +
       '% 고정 구간이에요 (' + BAR_MIN * 100 + '% 이하는 빈 막대).'));
     if (res.missing) note.appendChild(el('p', null, '이 기준 값이 없는 제출 ' + res.missing + '개는 표에서 빠졌어요.'));
     if (!groupRuns().length) {
@@ -542,14 +543,11 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
       var th = el('th', c.k === m.k ? 'sel' : null);
       th.setAttribute('scope', 'col');
       var label = c.t + (c.k === m.k ? (c.hi ? ' ↓' : ' ↑') : '');
-      if (c.rank === false) { th.textContent = label; th.title = '정렬 기준 아님 (1% 근처가 정상)'; }
-      else {
-        var b = el('button', null, label);
-        b.type = 'button';
-        b.title = c.t + ' 기준으로 정렬 (' + (c.hi ? '높을수록 좋음' : '낮을수록 좋음') + ')';
-        b.addEventListener('click', function () { state.met = c.k; draw(); });
-        th.appendChild(b);
-      }
+      var b = el('button', null, label);
+      b.type = 'button';
+      b.title = c.t + ' 기준으로 정렬 (' + (c.hi ? '높을수록 좋음' : '낮을수록 좋음') + ')';
+      b.addEventListener('click', function () { state.met = c.k; draw(); });
+      th.appendChild(b);
       if (c.k === m.k) th.setAttribute('aria-sort', c.hi ? 'descending' : 'ascending');
       hr.appendChild(th);
     });
@@ -851,7 +849,7 @@ dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wr
     var groups = groupsPresent();
     if (groups.indexOf(state.grp) < 0) state.grp = groups.length ? groups[0] : null;
     var avail = metricsAvailable(groupRuns());
-    if (!avail.some(function (m) { return m.k === state.met && m.rank !== false; })) state.met = 'tpr';
+    if (!avail.some(function (m) { return m.k === state.met; })) state.met = 'tpr';
     if (!avail.some(function (m) { return m.k === state.hmet && (m.k === 'tpr' || m.attack); })) state.hmet = 'tpr';
     renderControls();
     var res = ranked(state.met);

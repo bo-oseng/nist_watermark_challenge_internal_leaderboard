@@ -251,11 +251,9 @@ def build_submission(run_dir: Path, github: str, method: str | None, run_id: str
 
     metrics = {
         "tpr": _num(ov.get("tpr_at_1pct_fpr")), "fpr": _num(ov.get("fpr")), "auc": _num(ov.get("auc_roc")),
-        "tau": _num(summary.get("global_threshold_tau")), "mean_ber": None,
+        "tau": _num(summary.get("global_threshold_tau")), "brier": _num(ov.get("brier")), "mean_ber": None,
         "ber_64": plen(64, "ber_detected", "ber_64_detected") if 64 in lengths else None,
         "ber_256": plen(256, "ber_detected", "ber_256_detected") if 256 in lengths else None,
-        "exact_64": plen(64, "exact_recovery", "exact_64_recovery") if 64 in lengths else None,
-        "exact_256": plen(256, "exact_recovery", "exact_256_recovery") if 256 in lengths else None,
         "psnr": _num(fid.get("psnr")), "ssim": _num(fid.get("ssim")),
         "lpips": _num(fid.get("lpips")), "r_lpips": _num(fid.get("r_lpips")),
     }
@@ -325,10 +323,11 @@ def print_preview(data: dict, rel: str) -> None:
     print(f"  방법 이름      {data['method']}   (run_id {data['run_id']}, kit {data['kit_version']}, {data['source']})")
     print(f"  비트 조합      {data['payloads']}   모드 {data['mode']}   이미지 {data['n_images']}"
           f"{'/' + str(data['n_images_expected']) if data['n_images_expected'] else ''}")
-    print(f"  TPR@1%FPR {_pct(m['tpr'])}  FPR {_pct(m['fpr'])}  AUC {_fix(m['auc'])}  τ {_fix(m['tau'], 8)}")
-    print(f"  BER 64/256 {_pct(m['ber_64'])} / {_pct(m['ber_256'])}   "
-          f"완전복원 64/256 {_pct(m['exact_64'])} / {_pct(m['exact_256'])}")
-    print(f"  PSNR {_fix(m['psnr'], 2)} dB  SSIM {_fix(m['ssim'])}")
+    print(f"  TPR@1%FPR {_pct(m['tpr'])}  FPR {_pct(m['fpr'])}  AUC {_fix(m['auc'])}  Brier {_fix(m['brier'])}  "
+          f"τ {_fix(m['tau'], 8)}")
+    print(f"  BER 64/256 {_pct(m['ber_64'])} / {_pct(m['ber_256'])}")
+    print(f"  PSNR {_fix(m['psnr'], 2)} dB  SSIM {_fix(m['ssim'])}  LPIPS {_fix(m['lpips'], 5)}  "
+          f"R-LPIPS {_fix(m['r_lpips'], 5)}")
     if data.get("note"):
         print(f"  메모           {data['note']}")
     if data.get("baseline"):

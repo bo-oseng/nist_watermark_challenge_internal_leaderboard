@@ -84,12 +84,16 @@ TOP_KEYS = {
 }
 OPTIONAL_KEYS = {"visibility": str, "baseline": bool, "note": str}   # "public"|"hidden"; reference run; short text
 MAX_NOTE = 200
-# metric: (low, high) allowed range; None = any finite number
+# metric: (low, high) allowed range; None = any finite number. These keys go to leaderboard.json and results.csv
+# (NIST evaluation plan, Appendix A metrics, plus tau and the BER mean used for the ranking).
 METRICS = {
-    "tpr": (0, 1), "fpr": (0, 1), "auc": (0, 1), "tau": None, "mean_ber": (0, 1), "ber_64": (0, 1),
-    "ber_256": (0, 1), "exact_64": (0, 1), "exact_256": (0, 1), "psnr": (0, 200), "ssim": (-1, 1),
-    "lpips": (0, 10), "r_lpips": (0, 10),
+    "tpr": (0, 1), "fpr": (0, 1), "auc": (0, 1), "tau": None, "brier": (0, 1), "mean_ber": (0, 1), "ber_64": (0, 1),
+    "ber_256": (0, 1), "psnr": (0, 200), "ssim": (-1, 1), "lpips": (0, 10), "r_lpips": (0, 10),
 }
+# Files from the earlier submit_result.py have no "brier" (read as null) and have "exact_64"/"exact_256".
+# Those files stay valid. The legacy keys are checked but never published (not an official metric).
+OPTIONAL_METRICS = ("brier",)
+LEGACY_METRICS = {"exact_64": (0, 1), "exact_256": (0, 1)}
 TEXT_LIMITS = {"method": 120, "model": 300, "source": 10, "kit_version": 20, "spec_version": 40,
                "score_version": 40, "mode": 20, "val_set": 60, "run_time_utc": 40, "submitted_utc": 40,
                "submit_tool": 60}
@@ -162,11 +166,12 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
                                     for r in reasons):
         errs.append("not_comparable_reasons: 문자열 20개 이내, 각 300자 이내")
     m = data["metrics"]
-    if set(m) != set(METRICS):
-        errs.append(f"metrics: 키는 정확히 {', '.join(METRICS)}")
+    keys_ok = set(METRICS) - set(OPTIONAL_METRICS) <= set(m) <= set(METRICS) | set(LEGACY_METRICS)
+    if not keys_ok:
+        errs.append(f"metrics: 키는 {', '.join(METRICS)} ({', '.join(OPTIONAL_METRICS)} 는 없어도 된다)")
     else:
-        for key, rng in METRICS.items():
-            v = m[key]
+        for key, rng in {**METRICS, **LEGACY_METRICS}.items():
+            v = m.get(key)
             if v is None:
                 continue
             if not _is_num(v):
@@ -198,7 +203,7 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
         if data["n_images"] is None or (data["n_images_expected"] is not None
                                         and data["n_images"] < data["n_images_expected"]):
             why.append("이미지 수가 모자라다")
-        if set(METRICS) == set(m) and any(m[k] is None for k in ("tpr", "fpr", "auc", "psnr", "ssim")):
+        if keys_ok and any(m[k] is None for k in ("tpr", "fpr", "auc", "psnr", "ssim")):
             why.append("tpr/fpr/auc/psnr/ssim 중 빈 값")
         if why:
             errs.append("comparable 이 true 인데 비교 가능 조건에 맞지 않는다: " + "; ".join(why))
@@ -372,7 +377,7 @@ def _site_run(item: dict) -> dict:
         run["baseline"] = True
     if d.get("note"):
         run["note"] = d["note"]
-    run.update({k: m[k] for k in METRICS})
+    run.update({k: m.get(k) for k in METRICS})
     run["groups"] = {g: d["groups"][g] for g in GROUPS if g in d["groups"]}
     return run
 
@@ -450,7 +455,7 @@ def build_csv(items: list[dict]) -> str:
     for it in sorted(public_items(items), key=lambda it: (-_when(it), it["path"])):
         d, m = it["data"], it["data"]["metrics"]
         row = [d["github"], d["run_id"], d["method"], d["payloads"], d["mode"], d["comparable"], d.get("baseline") is True]
-        row += [m[k] for k in METRICS]
+        row += [m.get(k) for k in METRICS]
         row += [(d["groups"].get(g) or {}).get("tpr") for g in CATEGORIES]
         row += [d["n_images"], d["kit_version"], d["submitted_utc"], it["path"]]
         w.writerow([_csv_text(v) for v in row])
@@ -532,7 +537,12 @@ def main(argv: list[str] | None = None) -> int:
             for it in public_items(items):
                 dest = args.public_copy / Path(it["path"]).relative_to(SUBMISSIONS_DIR)
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(root / it["path"], dest)
+                if set(it["data"]["metrics"]) & set(LEGACY_METRICS):   # older file: copy without the legacy keys
+                    d = dict(it["data"], metrics={k: v for k, v in it["data"]["metrics"].items()
+                                                  if k not in LEGACY_METRICS})
+                    dest.write_text(dumps(d), encoding="utf-8", newline="\n")
+                else:
+                    shutil.copyfile(root / it["path"], dest)
         print(f"[build] {args.out}: 제출 {data['counts']['total_runs']}개 "
               f"(비교 가능 {data['counts']['comparable_runs']}개), 제출자 {len(data['members'])}명"
               f"{f', 숨긴 제출 {n_hidden}개는 뺐다' if n_hidden else ''}")

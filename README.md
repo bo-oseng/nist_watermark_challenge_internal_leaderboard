@@ -101,7 +101,7 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 - 비교 불가 결과도 제출해도 된다. 웹 리더보드의 「전체 기록」에만 보이고 순위에는 들어가지 않는다.
 
 웹 리더보드의 기본 순서: TPR@1%FPR 높은 순 → AUC 높은 순 → 평균 BER 낮은 순. 종합 점수는 따로 없다.
-정렬 기준(AUC, BER, 완전복원, PSNR, SSIM, 공격 그룹별 TPR)과 제출자는 화면에서 고른다.
+정렬 기준(TPR@1%FPR, FPR, AUC, Brier, BER, PSNR, SSIM, LPIPS, R-LPIPS, 공격 그룹별 TPR)과 제출자는 화면에서 고른다.
 화면 위쪽 탭: **리더보드** (`#leaderboard`: 시상대, 표, 「전체 기록」) / **공격 그룹별** (`#attacks`: A~H 그룹별 TPR 표, 그룹 TPR 로 정렬).
 주소 끝의 `#attacks` 로 그 탭을 바로 연다.
 
