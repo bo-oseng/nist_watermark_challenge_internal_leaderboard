@@ -7,7 +7,7 @@
 | 리더보드 | https://bo-oseng.github.io/nist_watermark_challenge_internal_leaderboard/ |
 | 코드 | https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard |
 | 이미지 (Google Drive) | https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing |
-| 이미지 (Hugging Face) | https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data |
+| 이미지 (Hugging Face) | TBD |
 
 이미지 묶음: `nist_bench_images.tar` (5.54 GB, train 1,600장 + val 200장)
 sha256 `9755ec4a195156a8d01451702d60fe4bc79d6cbef9012ee5224f137cab716469`
@@ -46,7 +46,7 @@ sha256sum nist_bench_images.tar                 # 위 sha256 과 같아야 한�
 tar -xf nist_bench_images.tar                   # train/, val/ 이 생긴다
 ```
 
-### B. Hugging Face
+### B. Hugging Face (TBD)
 
 ```bash
 pip install -U huggingface_hub
