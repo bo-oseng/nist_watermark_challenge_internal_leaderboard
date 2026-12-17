@@ -2,8 +2,8 @@
 
 Usage (from the kit folder = your clone of the team repo):
     python scripts/submit_result.py --run_dir runs/<name> --dry_run     # show only
-    python scripts/submit_result.py --run_dir runs/<name>               # write + commit + pull --rebase + push
-    python scripts/submit_result.py --run_dir runs/<name> --no_push     # write the file only, print the git commands
+    python scripts/submit_result.py --run_dir runs/<name>               # write the file + local preview (_local/), no git
+    python scripts/submit_result.py --run_dir runs/<name> --push        # write + commit + pull --rebase + push
     python scripts/submit_result.py --hide RUN_ID [--no_push]    # leave it out of the leaderboard
     python scripts/submit_result.py --unhide RUN_ID [--no_push]  # show it again
     python scripts/submit_result.py --delete RUN_ID [--no_push]  # delete the file (git history keeps it)
@@ -12,15 +12,18 @@ GitHub login (the folder name), first one found: --github LOGIN, env NIST_BENCH_
         (gh CLI installed and logged in), `git config github.user`. The source is printed.
 Before a commit: `git config user.name` and `user.email` must be set (or GIT_AUTHOR_* and GIT_COMMITTER_* in the env).
         Missing login or identity: stop before any change and print the one-time setup commands (Korean).
---push: old option, now the default; it does nothing.
+Default (no --push): write the file and build a local copy of the web leaderboard in _local/ (data + index.html).
+        Nothing is committed or pushed; nobody else sees it. View: python -m http.server 8000 --directory _local.
+        A file left by a preview (not in git yet) is overwritten by the next run without --replace.
+--push: also git add / commit / pull --rebase / push. --no_push: old option; for a submission it does nothing.
 
 Reads   <run_dir>/summary.json (written by score.py; the source of truth), <run_dir>/meta.json,
         <run_dir>/per_setting.csv (worst main setting; A-H only when summary.json has no by_category),
         <run_dir>/inputs/instructions.xml.
 Writes  submissions/<GitHub 아이디>/<run_id>.json in the git repo (default: the repo this kit is in; --repo DIR for
         another clone). Public fields only: numbers, run_id, method name, and the SHA-256 of summary.json.
-        No GPU name, no paths, no notes. Then runs git add / commit / pull --rebase / push (with --no_push: prints
-        them). Push fails on GitHub auth: the local commit stays and a setup guide is printed.
+        No GPU name, no paths, no notes. With --push, then runs git add / commit / pull --rebase / push.
+        Push fails on GitHub auth: the local commit stays and a setup guide is printed.
         GitHub Actions checks the file and rebuilds the web leaderboard. Not comparable runs may be submitted too:
         they appear in the "전체 기록" list only, never in the ranking.
 Default method name (no --method): the submit time in local time, YYYYMMDD-HHMMSS (e.g. 20261217-104512).
@@ -31,11 +34,11 @@ Default method name (no --method): the submit time in local time, YYYYMMDD-HHMMS
         one git commit, then pull (rebase) and push (not with --no_push). --hide sets "visibility": "hidden" (the
         file stays, the leaderboard leaves it out); --unhide removes that key.
 
-한국어 요약: 채점이 끝난 결과 폴더 하나를 submissions/<내 GitHub 아이디>/<run_id>.json 파일로 만들고 commit, push 한다.
+한국어 요약: 채점이 끝난 결과 폴더 하나를 submissions/<내 GitHub 아이디>/<run_id>.json 파일로 만든다.
+기본은 로컬 미리 보기만 한다 (_local/ 에 웹 리더보드 사본, git 은 건드리지 않는다). --push 를 주면 commit, push 까지 한다.
 GitHub 아이디는 --github, 환경 변수 NIST_BENCH_GITHUB, gh CLI 로그인, git config github.user 순서로 찾는다.
---no_push 를 주면 파일만 쓰고 올릴 명령을 보여 준다.
---hide / --unhide / --delete <run_id> 는 내 폴더의 파일 하나를 바꾸고 커밋, push 한다.
-이 컴퓨터에서 push 가 안 되면 --no_push 로 파일만 만들고, 그 파일 하나를 push 되는 다른 clone 의 같은 위치로 복사해서 올린다.
+--hide / --unhide / --delete <run_id> 는 내 폴더의 파일 하나를 바꾸고 커밋, push 한다 (--no_push: 커밋만).
+이 컴퓨터에서 push 가 안 되면 --push 없이 파일만 만들고, 그 파일 하나를 push 되는 다른 clone 의 같은 위치로 복사해서 올린다.
 이 파일은 보호된 파일이다. 고치지 않는다.
 """
 from __future__ import annotations
@@ -49,6 +52,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -530,6 +534,15 @@ def manage(repo: Path, login: str, action: str, run_id: str, push: bool, dry_run
     return 0
 
 
+def build_preview(repo: Path) -> Path:
+    """Local copy of the web leaderboard: <repo>/_local/index.html + data/ (all submission files in this clone)."""
+    out = repo / "_local"
+    if subs.main(["--root", str(repo), "build", "--out", str(out / "data")]) != 0:
+        raise SubmitError("로컬 미리 보기를 만들지 못했다 (위 오류를 본다). 제출 파일은 이미 써 두었다.")
+    shutil.copyfile(repo / "site" / "index.html", out / "index.html")
+    return out
+
+
 def push_commands(repo: Path, rel: str, message: str) -> list[list[str]]:
     return [["git", "-C", str(repo), "add", "--", rel],
             ["git", "-C", str(repo), "commit", "-m", message, "--", rel],
@@ -555,9 +568,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run_id", default=None, help="파일 이름으로 쓸 실행 이름 (기본: 결과 폴더 이름)")
     ap.add_argument("--repo", type=Path, default=None, help="파일을 쓸 팀 저장소 clone (기본: 이 키트가 든 저장소)")
     ap.add_argument("--replace", action="store_true", help="같은 run_id 의 내 제출 파일을 새 내용으로 바꾼다")
+    ap.add_argument("--push", action="store_true",
+                    help="제출: 파일을 쓰고 commit + push 까지 한다 (없으면 로컬 미리 보기만 한다)")
     ap.add_argument("--no_push", action="store_true",
-                    help="올리지 않는다: 제출은 파일만 쓰고 git 명령을 보여 준다, --hide 등은 커밋만 한다")
-    ap.add_argument("--push", action="store_true", help="예전 옵션. 이제 push 가 기본이라 아무 일도 하지 않는다")
+                    help="--hide 등: 커밋만 하고 push 는 안 한다. 제출에는 예전 옵션 (기본이 이미 올리지 않는 것)")
     ap.add_argument("--dry_run", action="store_true", help="파일 내용만 보여 주고 아무것도 쓰지 않는다")
     act = ap.add_mutually_exclusive_group()
     act.add_argument("--hide", metavar="RUN_ID", help="내 제출 하나를 리더보드에서 숨긴다 (파일은 남는다). 커밋 1개")
@@ -570,8 +584,8 @@ def main(argv: list[str] | None = None) -> int:
     if not action and args.run_dir is None:
         ap.error("--run_dir 가 필요하다 (또는 --hide / --unhide / --delete RUN_ID)")
     if args.push and args.no_push:
-        ap.error("--push 와 --no_push 는 같이 쓰지 않는다 (push 가 기본이다)")
-    push = not args.no_push
+        ap.error("--push 와 --no_push 는 같이 쓰지 않는다")
+    push = (not args.no_push) if action else args.push
 
     repo_dir = (args.repo or KIT_ROOT).expanduser().resolve()
     login, source = resolve_login(args.github, repo_dir)
@@ -625,9 +639,13 @@ def main(argv: list[str] | None = None) -> int:
                 data["visibility"] = old["visibility"]
             if isinstance(old, dict) and not args.method and isinstance(old.get("method"), str):
                 data["method"] = old["method"]                  # no --method: keep the name already given
+            tracked = git(repo, "ls-files", "--error-unmatch", "--", rel, check=False).returncode == 0
             if isinstance(old, dict) and _same_except_time(old, data):
                 print(f"이미 같은 내용의 파일이 있다: {target} (바꾸지 않았다)")
                 data = old
+            elif not tracked:   # left by a local preview, never committed: just write the new content
+                target.write_text(subs.dumps(data), encoding="utf-8", newline="\n")
+                print(f"바꿨다 (아직 올리지 않은 미리 보기 파일): {target}")
             elif not args.replace:
                 raise SubmitError(f"{rel} 가 이미 있다 (내용이 다르다). 바꾸려면 --replace 를 준다. "
                                   "새 기록으로 남기려면 --run_id <다른 이름> 을 준다.")
@@ -642,11 +660,14 @@ def main(argv: list[str] | None = None) -> int:
         message = f"submit: {login}/{data['run_id']} (TPR {_pct(data['metrics']['tpr'])}, {data['payloads']})"
         cmds = push_commands(repo, rel, message)
         if not push:
-            print("\n(--no_push) 다음 명령으로 올린다 (또는 --no_push 없이 다시 실행한다):")
-            for c in cmds:
-                print("  " + _shell(c))
-            print("이 컴퓨터에서 push 가 안 되면: 위 파일 하나를 push 되는 컴퓨터의 clone 에 같은 경로"
-                  f" ({rel}) 로 복사한 뒤 거기서 add / commit / push 한다.")
+            out = build_preview(repo)
+            here = Path.cwd().resolve()
+            shown = out.relative_to(here) if out.is_relative_to(here) else out
+            print("\n로컬 미리 보기를 만들었다. 아직 올리지 않았다 (다른 사람에게는 안 보인다).")
+            print(f"  보기:      python -m http.server 8000 --directory {_shell([str(shown)])}"
+                  "   → 브라우저에서 http://localhost:8000")
+            print("  올리기:    같은 명령에 --push 를 붙여 다시 실행한다")
+            print(f"  안 올리기: {rel} 파일을 지운다")
             return 0
         status = git(repo, "status", "--porcelain", "--", rel).stdout.strip()
         if not status:

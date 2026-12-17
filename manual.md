@@ -94,27 +94,25 @@ python scripts/run_bench.py --tag my_model_v1 --mode main \
 
 결과: `runs/my_model_v1/report.md`, `runs/my_model_v1/summary.json`.
 
-## 5. 로컬에서 미리 보기 (올리기 전, 나만 보기)
+## 5. 로컬에서 미리 보기 (기본, 나만 보기)
 
 ```bash
-python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름" --no_push   # 제출 파일만 만든다
-python scripts/submissions.py build --out _local/data
-cp site/index.html _local/
-cd _local && python -m http.server 8000
+python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름"   # 제출 파일 + _local/ 미리 보기
+python -m http.server 8000 --directory _local
 ```
 
-브라우저에서 http://localhost:8000 을 연다. 팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. push 전이라 다른 사람에게는 안 보인다.
+브라우저에서 http://localhost:8000 을 연다. 팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. 올리지 않았으니 다른 사람에게는 안 보인다.
 
-- 올리기: 6번 명령 (`--no_push` 없이 다시 실행).
+- 다시 실행하면 미리 보기 파일을 새 내용으로 바꾼다 (`--method` 를 바꿔도 된다).
 - 안 올리기: `submissions/<내 아이디>/` 에 생긴 json 파일을 지운다.
 
-## 6. 제출
+## 6. 제출 (올리기)
 
 ```bash
-python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름"
+python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름" --push
 ```
 
-- commit + push 까지 한다. 1~2분 뒤 리더보드에 반영된다.
+- `--push` 를 줄 때만 commit + push 한다. 1~2분 뒤 리더보드에 반영된다.
 - `--method` 를 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
 
 ### 숨기기 / 다시 보이기 / 삭제
