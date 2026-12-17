@@ -11,8 +11,10 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
   `results.csv` 하나에 모든 열이 있다: 공식 지표 열 다음에 추가 열 (완전 복원 64·256, 길이별 TPR·FPR·AUC·Brier, 최악 설정, 이미지 종류별 화질).
   GitHub Actions 봇이 push 마다 다시 만들어 커밋한다.
 - **이미지**: 공개 Hugging Face 데이터셋 [`ses7720/nist_watermark_internal_bench_data`](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data). `scripts/download_data.py` 가 받는다.
-  이 데이터셋에는 val 200장과 train/Camera_Capture 800장만 있다 (train/Synthetic 800장 없음). train 전체는 저장소 주인에게
-  `nist_bench_images.tar` 를 받아 clone 폴더 맨 위에서 `tar -xf nist_bench_images.tar` 로 풀고 `python scripts/download_data.py --verify_only` 로 확인한다.
+  이 데이터셋에는 val 200장과 train/Camera_Capture 800장만 있다 (train/Synthetic 800장 없음). train 전체는
+  [`nist_bench_images.tar` (Google Drive, 5.54 GB)](https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing)
+  를 받아 clone 폴더 맨 위에서 `tar -xf nist_bench_images.tar` 로 풀고 `python scripts/download_data.py --verify_only` 로 확인한다.
+  sha256 `9755ec4a195156a8d01451702d60fe4bc79d6cbef9012ee5224f137cab716469`
 
 ## 빠른 시작
 
@@ -24,7 +26,7 @@ pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorc
 pip install -r requirements.txt
 
 # 2. 평가용 이미지 (val 200장, 약 580 MB). 공개 데이터셋이라 Hugging Face 로그인이 필요 없다. 받은 파일마다 MD5 를 확인한다
-#    학습용 train 1,600장: 저장소 주인의 nist_bench_images.tar 를 여기서 tar -xf 로 풀고 download_data.py --verify_only
+#    학습용 train 1,600장: 위 Google Drive 의 nist_bench_images.tar 를 여기서 tar -xf 로 풀고 download_data.py --verify_only
 python scripts/download_data.py --val_only
 python scripts/self_check.py                      # FAIL 줄이 없으면 된다
 
