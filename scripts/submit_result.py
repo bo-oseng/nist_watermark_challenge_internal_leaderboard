@@ -206,6 +206,37 @@ def build_analysis(summary: dict, run_dir: Path, lengths: list[int]) -> dict:
     return {"by_payload": by_payload, "worst": worst, "n_below_90": n_low, "fidelity": fidelity}
 
 
+def build_exact(summary: dict, run_dir: Path, lengths: list[int]) -> dict:
+    """The "exact" object: exact message recovery by attack group (summary.json by_category / by_level
+    exact_*_recovery) and the worst main setting + number of main settings below 50% (per_setting.csv).
+    null for a length the run does not have."""
+    lens = [L for L in subs.EXACT_LENGTHS if int(L) in lengths]
+    cats, levels = summary.get("by_category") or {}, summary.get("by_level") or {}
+    groups = {}
+    for g in GROUPS:
+        d = cats.get(g) if g in CATEGORIES else levels.get(g)
+        if d:
+            groups[g] = {L: _num(d.get(f"exact_{L}_recovery")) if L in lens else None for L in subs.EXACT_LENGTHS}
+    worst = {L: None for L in subs.EXACT_LENGTHS}
+    n_low = {L: None for L in subs.EXACT_LENGTHS}
+    path = run_dir / "per_setting.csv"
+    if path.is_file() and lens:
+        with path.open(newline="", encoding="utf-8") as fh:
+            for row in csv.DictReader(fh):
+                if row.get("group") != "main":
+                    continue
+                for L in lens:
+                    v = _num(row.get(f"exact_{L}_recovery"))
+                    if v is None:
+                        continue
+                    n_low[L] = (n_low[L] or 0) + (v < subs.EXACT_LOW)
+                    if worst[L] is None or v < worst[L]["value"]:
+                        worst[L] = {"attack": _clean_text(row.get("attack_id") or row.get("setting_key") or "?", 20) or "?",
+                                    "name": _clean_text(row.get("attack_name") or "-", 80) or "-",
+                                    "level": _clean_text(row.get("level") or "-", 20) or "-", "value": v}
+    return {"groups": groups, "worst": worst, "n_below_50": n_low}
+
+
 def build_extra_metrics(summary: dict, lengths: list[int]) -> dict:
     """The "extra_metrics" object: exact message recovery from summary.json overall_main_AH_equal_weight
     (exact_64_recovery, exact_256_recovery; score.py already writes them). null for a length the run does not have."""
@@ -341,6 +372,7 @@ def build_submission(run_dir: Path, github: str, method: str | None, run_id: str
         "submit_tool": TOOL,
         "analysis": build_analysis(summary, run_dir, lengths),
         "extra_metrics": build_extra_metrics(summary, lengths),
+        "exact": build_exact(summary, run_dir, lengths),
     }
     return data, notes + [str(w) for w in summary.get("warnings") or [] if "NOT COMPARABLE" not in str(w)]
 

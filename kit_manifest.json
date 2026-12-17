@@ -1,7 +1,7 @@
 {
  "kit_version": "1.2",
  "kit_name": "nist_bench_kit_v1",
- "created_utc": "2026-12-17T04:24:20.761065+00:00",
+ "created_utc": "2026-12-17T06:59:59.728438+00:00",
  "note": "Integrity reference for scripts/kit_integrity.py. Do not edit or regenerate in a teammate copy.",
  "protected_patterns": [
   "nist_attacks.py",
@@ -61,8 +61,8 @@
   "scripts/run_bench.py": "3f4332e6a62039f91ae7024832310477bc32526517ed7f9971ad89fc502bb6df",
   "scripts/score.py": "a91159a5b0a18dc06c1b707ad984fa0757627b99eb8e2bb3ea5a1d59ec4c05c9",
   "scripts/self_check.py": "27cd305d4d8411fa48107725d42651427f6f424f860b54f1d2a6694b5d18af55",
-  "scripts/submissions.py": "fef9ec08be8ce2b2f14289015c80c92ca6314d5e54f2f9a63d3a81d1121f3788",
-  "scripts/submit_result.py": "c67df7283b522826aff5bb46caa3358bb21b8a55866b88d43ce87157fdaa88ac",
+  "scripts/submissions.py": "7d862af8e778834a94f4ad786534dbaa3bb4f8b47b51c17da81d6c35de23b21f",
+  "scripts/submit_result.py": "dd6db03a91f781e79d01a8e07235f3e3b0cd3b46b701f87eb73bdce008c47d1d",
   "scripts/upload_result.py": "db7f318a326f36d753bc5fb1c8f11039474c124a782ce5c82d4546e9feaca3f4",
   "val/Camera_Capture/001.png": "ab5cf6a1cac2d1c2d0792dbd274fd2e53e42118ab6537771a825fd87aa28a60c",
   "val/Camera_Capture/002.png": "4ad6f3ca8bf740192042978121f05ec493ddbe5a3da5584eaf0d9699c25ee431",

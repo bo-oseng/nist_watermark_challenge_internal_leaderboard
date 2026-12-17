@@ -9,7 +9,7 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
   디코더 쓰는 법: [`디코더_작성_가이드.md`](디코더_작성_가이드.md). AI 코딩 도구 규칙: [`AGENTS.md`](AGENTS.md).
 - 공개 저장소다. 제출 파일(점수, run_id, 방법 이름, GitHub 아이디)은 누구나 볼 수 있다.
 - **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/leaderboard.json`](data/leaderboard.json).
-  `results.csv` 하나에 모든 열이 있다: 공식 지표 열 다음에 추가 열 (완전 복원 64·256, 길이별 TPR·FPR·AUC·Brier, 최악 설정, 이미지 종류별 화질).
+  `results.csv` 하나에 모든 열이 있다: 공식 지표 열 다음에 추가 열 (완전 복원 64·256, 길이별 TPR·FPR·AUC·Brier, 최악 설정, TPR<90% 설정 수, 이미지 종류별 화질).
   GitHub Actions 봇이 push 마다 다시 만들어 커밋한다.
 - **이미지** (git 에 없다): Google Drive 의
   [`nist_bench_images.tar` (5.54 GB, train 1,600장 + val 200장)](https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing).
@@ -116,11 +116,12 @@ pip install -r requirements.txt
 | 탭 | 내용 |
 |---|---|
 | **리더보드** (`#leaderboard`) | 시상대, 표, 「전체 기록」. NIST 공식 지표만 |
-| **공격 그룹별** (`#attacks`) | A~H 그룹별 TPR 표, 그룹 TPR 로 정렬 |
-| **추가분석** (`#analysis`) | 길이(0/64/256)별 TPR·FPR·AUC·Brier, 최악 설정(TPR 가장 낮은 main 설정)과 TPR<90% 설정 수, Camera_Capture/Synthetic 별 PSNR·SSIM·LPIPS·R-LPIPS. 순위 없음, 열 이름으로 정렬 |
-| **추가지표** (`#metrics`) | 완전 복원 64·256. 순위 없음, 열 이름으로 정렬 |
+| **공격 그룹별 (완전복원)** (`#attacks-exact`) | A~H 그룹별 완전복원률 표 (256 / 64 bit 고르기), 열 이름으로 정렬 |
+| **추가분석 (완전복원)** (`#analysis-exact`) | 길이(256/64)별 완전복원: 종합, clean·L1·L2·L3. 순위 없음, 열 이름으로 정렬 |
+| **공격 그룹별 (TPR)** (`#attacks`) | A~H 그룹별 TPR 표, 그룹 TPR 로 정렬 |
+| **추가분석 (TPR)** (`#analysis`) | 강도별 TPR (종합, clean·L1·L2·L3), 길이(0/64/256)별 TPR·FPR·AUC·Brier, TPR<90% 설정 수, Camera_Capture/Synthetic 별 PSNR·SSIM·LPIPS·R-LPIPS. 순위 없음, 열 이름으로 정렬 |
 
-네 탭 모두 비트 조합·제출자 필터가 같다. 주소 끝의 `#attacks`, `#analysis`, `#metrics` 로 그 탭을 바로 연다.
+모든 탭의 비트 조합·제출자 필터가 같다. 주소 끝의 `#attacks-exact`, `#analysis-exact`, `#attacks`, `#analysis` 로 그 탭을 바로 연다.
 
 ## 저장소 구성
 

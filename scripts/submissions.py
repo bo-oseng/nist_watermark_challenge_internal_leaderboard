@@ -14,9 +14,9 @@ leaderboard.json, results.csv, the public copy and the web page (scripts/submit_
 Optional key "baseline": true marks a reference run (for example an untuned public release). It is ranked like any
 other run; the web page shows a "기준선" badge and the podium skips it.
 Optional key "note": a short public text (<= 200 chars), for example how a run was derived. Shown as a tooltip.
-Optional keys "analysis" (per payload length numbers, the worst main setting, fidelity by image type) and
-"extra_metrics" (exact message recovery 64 / 256), written by scripts/submit_result.py from summary.json and
-per_setting.csv. They go to leaderboard.json runs[].analysis / runs[].extra_metrics (web tabs #analysis, #metrics)
+Optional keys "analysis" (per payload length numbers, the worst main setting, fidelity by image type),
+"extra_metrics" (exact message recovery 64 / 256) and "exact" (exact recovery by attack group, worst setting), written by scripts/submit_result.py from summary.json and
+per_setting.csv. They go to leaderboard.json runs[].analysis / runs[].extra_metrics (web tabs #analysis, #analysis-exact, leaderboard columns)
 and to extra columns at the end of results.csv (after the official columns). Files without them stay valid.
 mode "main" (clean + 157 main settings) and "all" (+ diag, ext) give the same headline numbers: score.py takes tau
 from the clean+main negatives and the overall/A-H numbers from group "main" only. Both are comparable.
@@ -87,7 +87,8 @@ TOP_KEYS = {
     "run_time_utc": str, "submitted_utc": str, "summary_sha256": str, "submit_tool": str,
 }
 OPTIONAL_KEYS = {"visibility": str, "baseline": bool, "note": str,   # "public"|"hidden"; reference run; short text
-                 "analysis": dict, "extra_metrics": dict}             # see ANALYSIS_KEYS, EXTRA_METRICS
+                 "analysis": dict, "extra_metrics": dict,             # see ANALYSIS_KEYS, EXTRA_METRICS
+                 "exact": dict}                                       # see EXACT_KEYS
 MAX_NOTE = 200
 # "extra_metrics": {"exact_64": 0~1 | null, "exact_256": 0~1 | null} (exact message recovery, summary.json
 # overall_main_AH_equal_weight exact_*_recovery). Not an official metric: never in "metrics" or the main table.
@@ -103,6 +104,13 @@ ANALYSIS_IMAGE_TYPES = ("Camera_Capture", "Synthetic")
 ANALYSIS_FID_METRICS = ("psnr", "ssim", "lpips", "r_lpips")          # ranges = METRICS
 WORST_TEXT = {"attack": 20, "name": 80, "level": 20}                  # + "tpr" 0~1
 TPR_LOW = 0.90                                                        # n_below_90: main settings with TPR < 90%
+# "exact": exact message recovery by attack group and by main setting (web tabs #attacks-exact, #analysis-exact).
+#   {"groups": {<GROUPS>: {"64": 0~1 | null, "256": 0~1 | null}},
+#    "worst": {"64"|"256": {attack, name, level, value} | null}, "n_below_50": {"64"|"256": int | null}}
+# Lengths not in "payloads" must be null. Not an official metric.
+EXACT_KEYS = ("groups", "worst", "n_below_50")
+EXACT_LENGTHS = ("64", "256")
+EXACT_LOW = 0.50                                                      # n_below_50: main settings with exact < 50%
 # metric: (low, high) allowed range; None = any finite number. These keys go to leaderboard.json and results.csv
 # (NIST evaluation plan, Appendix A metrics, plus tau and the BER mean used for the ranking).
 METRICS = {
@@ -198,6 +206,52 @@ def validate_extra_metrics(x, payloads: str | None = None) -> list[str]:
     return errs
 
 
+def validate_exact(x, payloads: str | None = None) -> list[str]:
+    """Problems of the optional "exact" object (empty list = OK)."""
+    if set(x) != set(EXACT_KEYS):
+        return [f"exact: 키는 {', '.join(EXACT_KEYS)}"]
+    errs: list[str] = []
+    lengths = payloads.split("/") if payloads in PAYLOAD_SETS else list(EXACT_LENGTHS)
+
+    def per_len(where: str, d, check) -> None:
+        if not isinstance(d, dict) or set(d) != set(EXACT_LENGTHS):
+            errs.append(f"{where}: 키는 {', '.join(EXACT_LENGTHS)}")
+            return
+        for length in EXACT_LENGTHS:
+            check(f"{where}.{length}", d[length])
+            if d[length] is not None and length not in lengths:
+                errs.append(f"{where}.{length}: payloads 에 {length} 가 없으면 null")
+
+    g = x["groups"]
+    if not isinstance(g, dict) or not set(g) <= set(GROUPS):
+        errs.append("exact.groups: 객체, 키는 공격 그룹 이름")
+    else:
+        for name, d in g.items():
+            per_len(f"exact.groups.{name}", d, lambda w, v: _num_check(errs, w, v, (0, 1)))
+
+    def worst(where: str, w) -> None:
+        if w is None:
+            return
+        if not isinstance(w, dict) or set(w) != set(WORST_TEXT) | {"value"}:
+            errs.append(f"{where}: null 또는 {{attack, name, level, value}}")
+            return
+        for k, limit in WORST_TEXT.items():
+            if not isinstance(w[k], str) or not w[k].strip() or len(w[k]) > limit or CONTROL_RE.search(w[k]):
+                errs.append(f"{where}.{k}: 비어 있지 않은 한 줄, {limit}자 이내")
+        if not _is_num(w["value"]):
+            errs.append(f"{where}.value: 숫자")
+        _num_check(errs, f"{where}.value", w["value"], (0, 1))
+
+    per_len("exact.worst", x["worst"], worst)
+
+    def count(where: str, n) -> None:
+        if n is not None and (not isinstance(n, int) or isinstance(n, bool) or n < 0):
+            errs.append(f"{where}: 0 이상의 정수 또는 null")
+
+    per_len("exact.n_below_50", x["n_below_50"], count)
+    return errs
+
+
 def validate_submission(data, rel_path: str | None = None) -> list[str]:
     """Problems of one submission (empty list = OK). rel_path 'submissions/<login>/<run_id>.json' adds name checks."""
     errs: list[str] = []
@@ -226,6 +280,8 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
         errs += validate_analysis(data["analysis"], data["payloads"])
     if "extra_metrics" in data:
         errs += validate_extra_metrics(data["extra_metrics"], data["payloads"])
+    if "exact" in data:
+        errs += validate_exact(data["exact"], data["payloads"])
     if "visibility" in data and data["visibility"] not in VISIBILITY:
         errs.append(f"visibility: \"public\" 또는 \"hidden\" ({data['visibility']!r})")
     if not GH_LOGIN_RE.match(data["github"]):
@@ -464,7 +520,7 @@ def _site_run(item: dict) -> dict:
         run["note"] = d["note"]
     run.update({k: m.get(k) for k in METRICS})
     run["groups"] = {g: d["groups"][g] for g in GROUPS if g in d["groups"]}
-    for key in ("analysis", "extra_metrics"):
+    for key in ("analysis", "extra_metrics", "exact"):
         if isinstance(d.get(key), dict):
             run[key] = d[key]
     return run

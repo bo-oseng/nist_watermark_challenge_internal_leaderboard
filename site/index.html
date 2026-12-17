@@ -11,9 +11,10 @@
   전체 기록 = leaderboard.json 의 archive (비교 불가 제출 포함). 각 줄의 "파일" = GitHub 의 원본 JSON (blob 보기).
   "visibility": "hidden" 인 제출은 build 가 이미 뺀다. 이 화면도 한 번 더 거른다.
   제출자 = GitHub 아이디: 프로필 사진은 github.com/<아이디>.png (못 받으면 색 동그라미에 첫 글자).
-  탭 네 개: #leaderboard (시상대, 표, 전체 기록) / #attacks (공격 그룹별 TPR 표, 그룹 TPR 로 정렬) /
-  #analysis (runs[].analysis: 길이별 지표, 가장 약한 main 설정, 이미지 종류별 화질) / #metrics (runs[].extra_metrics: 완전 복원 64·256).
-  뒤의 두 탭은 순위 없음, 열 이름으로 정렬. 주소의 # 로 바로 연다.
+  탭 다섯 개: #leaderboard (시상대, 표, 전체 기록) / #attacks-exact (공격 그룹별 완전복원 표, runs[].exact.groups) /
+  #analysis-exact (완전복원: 종합, clean, L1~L3) / #attacks (공격 그룹별 TPR 표, 그룹 TPR 로 정렬) /
+  #analysis (runs[].analysis: 강도별 TPR, 길이별 지표, TPR<90% 설정 수, 이미지 종류별 화질).
+  추가분석 두 탭은 순위 없음, 열 이름으로 정렬. 주소의 # 로 바로 연다.
   리더보드 탭 「추가지표 포함」(기본): runs[].extra_metrics 의 완전복원 64·256 열도 보이고 기본 정렬 = 완전복원 256 → 64 → TPR → AUC.
   「공식 지표만」 = 주소 #leaderboard?metrics=official (NIST 공식 지표만, 기본 정렬 TPR → AUC → 평균 BER).
   "baseline": true 인 제출 = 기준선: 순위에는 그대로 들어가고 「기준선」 배지가 붙는다. 시상대(1~3위 카드)에서는 빠진다.
@@ -190,14 +191,16 @@ th.xm button:hover { color: var(--xm); }
 
   <nav class="tabs" role="tablist" aria-label="화면 고르기">
     <a role="tab" id="tab-leaderboard" href="#leaderboard" aria-controls="panel-leaderboard" aria-selected="true">리더보드</a>
-    <a role="tab" id="tab-attacks" href="#attacks" aria-controls="panel-attacks" aria-selected="false">공격 그룹별</a>
-    <a role="tab" id="tab-analysis" href="#analysis" aria-controls="panel-analysis" aria-selected="false">추가분석</a>
-    <a role="tab" id="tab-metrics" href="#metrics" aria-controls="panel-metrics" aria-selected="false">추가지표</a>
+    <a role="tab" id="tab-attacks-exact" href="#attacks-exact" aria-controls="panel-attacks-exact" aria-selected="false">공격 그룹별 (완전복원)</a>
+    <a role="tab" id="tab-analysis-exact" href="#analysis-exact" aria-controls="panel-analysis-exact" aria-selected="false">추가분석 (완전복원)</a>
+    <a role="tab" id="tab-attacks" href="#attacks" aria-controls="panel-attacks" aria-selected="false">공격 그룹별 (TPR)</a>
+    <a role="tab" id="tab-analysis" href="#analysis" aria-controls="panel-analysis" aria-selected="false">추가분석 (TPR)</a>
   </nav>
 
   <div class="box ctl" aria-label="보기 설정">
     <div class="row"><span class="lab" id="lab-grp">비트 조합</span><div class="chips" id="grp" role="group" aria-labelledby="lab-grp"></div></div>
     <div class="row" id="row-mode"><span class="lab" id="lab-mode">지표</span><div class="chips" id="mode" role="group" aria-labelledby="lab-mode"></div></div>
+    <div class="row" id="row-xlen" hidden><span class="lab" id="lab-xlen">완전복원</span><div class="chips" id="xlen" role="group" aria-labelledby="lab-xlen"></div></div>
     <div class="row" id="row-met"><span class="lab" id="lab-met">정렬 기준</span><div class="chips" id="met" role="group" aria-labelledby="lab-met"></div></div>
     <div class="row"><span class="lab" id="lab-who">제출자</span><div class="chips" id="who" role="group" aria-labelledby="lab-who"></div></div>
   </div>
@@ -217,6 +220,21 @@ th.xm button:hover { color: var(--xm); }
     </details>
   </section>
 
+  <section class="panel" id="panel-attacks-exact" role="tabpanel" aria-labelledby="tab-attacks-exact" hidden>
+    <div class="box">
+      <h2><span id="heatx-ttl">공격 그룹별 완전복원</span><small>칸 = 완전복원률 (%) · 열 이름을 누르면 그 그룹 순으로 정렬</small></h2>
+      <div class="scroll" id="heatx"></div>
+      <div class="legend" id="heatx-legend"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-analysis-exact" role="tabpanel" aria-labelledby="tab-analysis-exact" hidden>
+    <div class="box">
+      <h2><span id="anax-ttl">추가분석 (완전복원)</span></h2>
+      <div class="scroll" id="anax"></div>
+    </div>
+  </section>
+
   <section class="panel" id="panel-attacks" role="tabpanel" aria-labelledby="tab-attacks" hidden>
     <div class="box">
       <h2><span id="heat-ttl">공격 그룹별 TPR (어디에 약한지)</span><small>칸 = TPR@1%FPR (%) · 열 이름을 누르면 그 그룹 순으로 정렬</small></h2>
@@ -229,13 +247,6 @@ th.xm button:hover { color: var(--xm); }
     <div class="box">
       <h2><span id="ana-ttl">추가분석</span></h2>
       <div class="scroll" id="ana"></div>
-    </div>
-  </section>
-
-  <section class="panel" id="panel-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden>
-    <div class="box">
-      <h2><span id="xm-ttl">추가지표</span></h2>
-      <div class="scroll" id="xm"></div>
     </div>
   </section>
 
@@ -252,10 +263,14 @@ th.xm button:hover { color: var(--xm); }
   var HEAT_LO = 0.90, HEAT_HI = 0.99;    // 빨강 ≤90%, 초록 ≥99%
   var GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
   var PAYLOAD_ORDER = ['0/64/256', '0/64', '0/256', '64/256', '0', '64', '256'];
-  var TABS = ['leaderboard', 'attacks', 'analysis', 'metrics'];
+  var TABS = ['leaderboard', 'attacks-exact', 'analysis-exact', 'attacks', 'analysis'];
+  // 완전복원 칸 색: 길이마다 [빨강 이하, 초록 이상]
+  var XHEAT = { '256': [0.30, 0.80], '64': [0.80, 0.99] };
   // official: true = 「공식 지표만」 (주소 ?metrics=official). met: null = 지금 모드의 기본 정렬
   var state = { data: null, grp: null, met: null, hmet: 'tpr', tab: 'leaderboard', who: {}, official: false,
-    colSort: { analysis: { k: null, asc: false }, metrics: { k: null, asc: false } } };
+    xlen: '256', xmet: 'all',
+    colSort: { analysis: { k: null, asc: false },
+      'analysis-exact': { k: 'x256_all', asc: false } } };
   var FILE_RE = /^submissions\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json$/;
   var REPO_DEFAULT = 'bo-oseng/nist_watermark_challenge_internal_leaderboard';
   var REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
@@ -461,7 +476,14 @@ th.xm button:hover { color: var(--xm); }
       md.appendChild(chip(o[1], state.official === o[0], function () { setOfficial(o[0]); }));
     });
 
-    $('row-met').hidden = !!COLTABS[state.tab];   // 추가분석·추가지표: 정렬은 열 이름으로만
+    var xl = xlens();
+    $('row-xlen').hidden = state.tab !== 'attacks-exact' || !xl.length;
+    var xc = $('xlen'); clear(xc);
+    xl.forEach(function (L) {
+      xc.appendChild(chip(L + ' bit', state.xlen === L, function () { state.xlen = L; }, 'xm'));
+    });
+    // 추가분석·완전복원 공격 그룹: 정렬은 열 이름으로만
+    $('row-met').hidden = !!COLTABS[state.tab] || state.tab === 'attacks-exact';
     var mt = $('met'); clear(mt);
     var heatTab = state.tab === 'attacks';
     var avail = metricsAvailable(groupRuns()).filter(function (m) {
@@ -654,7 +676,85 @@ th.xm button:hover { color: var(--xm); }
     box.appendChild(table);
   }
 
-  // ---------------------------------------------------------------- 추가분석 (#analysis) / 추가지표 (#metrics): 순위 없음
+  // ---------------------------------------------------------------- 공격 그룹별 완전복원 (#attacks-exact)
+  // runs[].exact.groups[g][길이], 종합 = runs[].extra_metrics.exact_<길이>. 값이 없는 제출(옛 파일)은 맨 아래.
+  function xlens() { return ['256', '64'].filter(function (L) { return lensOf().indexOf(L) >= 0; }); }
+  function xGroup(r, g, L) { var v = r && r.exact && r.exact.groups && r.exact.groups[g]; v = v && v[L]; return isNum(v) ? v : null; }
+  function xHue(v, L) {
+    var lo = XHEAT[L][0], hi = XHEAT[L][1];
+    return Math.round(Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 120);
+  }
+  function renderHeatX() {
+    var box = $('heatx'); clear(box);
+    var legend = $('heatx-legend'); clear(legend);
+    var xl = xlens();
+    if (xl.indexOf(state.xlen) < 0) state.xlen = xl.length ? xl[0] : '256';
+    var L = state.xlen, groups = attackGroups();
+    legend.appendChild(el('span', null, '색: 초록 = 잘 버팀 (' + Math.round(XHEAT[L][1] * 100) + '%↑) · 노랑 = 보통 · 빨강 = 약함 (' +
+      Math.round(XHEAT[L][0] * 100) + '%↓)'));
+    groups.forEach(function (g) {
+      var s = el('span'); s.appendChild(el('b', null, g.key)); s.appendChild(document.createTextNode(' ' + g.name)); legend.appendChild(s);
+    });
+    var cols = [{ k: 'all', label: '종합', title: '완전복원 ' + L + ' (A~H 같은 무게)', get: function (r) { return extra(r, 'exact_' + L); } }]
+      .concat(groups.map(function (g) {
+        return { k: g.key, label: g.key + ' ' + (g.short || ''), title: g.name, get: function (r) { return xGroup(r, g.key, L); } };
+      }));
+    var sc = cols[0];
+    cols.forEach(function (c) { if (c.k === state.xmet) sc = c; });
+    state.xmet = sc.k;
+    var on = filterOn();
+    var list = groupRuns().filter(function (r) { return !on || state.who[key(r.member)]; });
+    var t = '공격 그룹별 완전복원 ' + L + ' bit · ' + (sc.k === 'all' ? '종합' : sc.label) + ' 순';
+    if (state.grp) t += ' · ' + state.grp + ' 비트';
+    if (on) t += ' · 필터: ' + chosen().join(', ');
+    $('heatx-ttl').textContent = t;
+    if (!groupRuns().length) { box.appendChild(el('div', 'empty', '이 비트 조합에는 아직 비교 가능한 제출이 없어요.')); return; }
+    if (!xl.length) { box.appendChild(el('div', 'empty', '이 비트 조합에는 64·256 비트가 없어 완전복원 값이 없어요.')); return; }
+    if (!list.length) { box.appendChild(el('div', 'empty', '고른 제출자의 제출이 이 비트 조합에는 없어요. "필터 해제"를 누르면 모두 보여요.')); return; }
+    list.sort(function (a, b) {
+      var x = sc.get(a), y = sc.get(b);
+      if (!isNum(x) || !isNum(y)) return (isNum(y) ? 1 : 0) - (isNum(x) ? 1 : 0) || cmpDefault(a, b, true);
+      return (y - x) || cmpDefault(a, b, true);
+    });
+    var table = el('table', 'heat'), thead = el('thead'), hr = el('tr');
+    hr.appendChild(el('th', 'l', '#'));
+    hr.appendChild(el('th', 'l', '제출자 · 방법'));
+    cols.forEach(function (c) {
+      var th = el('th', c === sc ? 'sel' : null);
+      var b = el('button', null, c.label + (c === sc ? ' ↓' : ''));
+      b.type = 'button';
+      b.title = c.title + ' 기준으로 정렬 (높을수록 좋음)';
+      b.addEventListener('click', function () { state.xmet = c.k; draw(); });
+      th.appendChild(b);
+      if (c === sc) th.setAttribute('aria-sort', 'descending');
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr); table.appendChild(thead);
+    var tbody = el('tbody');
+    list.forEach(function (r, i) {
+      var tr = el('tr');
+      var tdr = el('td', 'l'); tdr.appendChild(rankBadge(i)); tr.appendChild(tdr);
+      var first = el('td', 'l'), w = who(r.member, true);
+      w.appendChild(el('span', null, '·'));
+      var mspan = el('span', 'meth', r.method || '—');
+      mspan.title = 'run_id ' + (r.run_id || '—') + (r.mode ? ' · 모드 ' + r.mode : '') + (r.note ? ' · ' + r.note : '');
+      w.appendChild(mspan);
+      var bb = baselineBadge(r); if (bb) w.appendChild(bb);
+      first.appendChild(w); tr.appendChild(first);
+      cols.forEach(function (c) {
+        var v = c.get(r);
+        var td = el('td', 'h' + (isNum(v) ? '' : ' na') + (c === sc ? ' sel' : ''), heatText(v));
+        if (isNum(v)) td.style.setProperty('--hue', String(xHue(v, L)));
+        td.title = c.label + ' ' + c.title + ': ' + pct(v);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    box.appendChild(table);
+  }
+
+  // ---------------------------------------------------------------- 추가분석 (#analysis, #analysis-exact): 순위 없음
   // runs[].analysis, runs[].extra_metrics. 기본 순서 = 최근 제출 순. 열 이름을 누르면 그 값으로 정렬 (처음엔 좋은 쪽부터,
   // 다시 누르면 반대). 값 없는 제출은 맨 아래. 고른 비트 조합에 없는 길이의 열은 뺀다.
   var A_LENS = ['0', '64', '256'];
@@ -667,14 +767,14 @@ th.xm button:hover { color: var(--xm); }
     return v == null ? null : v;
   }
   function anum(r, path) { var v = dig(r && r.analysis, path); return isNum(v) ? v : null; }
-  function worstText(r) {
-    var w = dig(r && r.analysis, ['worst']);
-    if (!w || typeof w !== 'object') return null;
-    return [w.attack, w.name, w.level].filter(function (s) { return typeof s === 'string' && s; }).join(' ') || null;
-  }
   function lensOf() { return String(state.grp || '').split('/'); }
   function analysisGroups() {
     var lens = lensOf(), out = [];
+    out.push({ t: '강도별 TPR', cols: [{ k: 'lv_all', t: '종합', full: 'TPR@1%FPR (A~H 같은 무게)', hi: true, f: function (v) { return pct(v); },
+      get: function (r) { return isNum(r.tpr) ? r.tpr : null; } }].concat(['clean', 'L1', 'L2', 'L3'].map(function (g) {
+      return { k: 'lv_' + g, t: g, full: 'TPR · ' + g, hi: true, f: function (v) { return pct(v); },
+        get: function (r) { return groupTpr(r, g); } };
+    })) });
     A_LENS.forEach(function (L) {
       if (lens.indexOf(L) < 0) return;
       out.push({ t: L + ' bit', cols: A_LEN.map(function (c) {
@@ -682,10 +782,7 @@ th.xm button:hover { color: var(--xm); }
           get: function (r) { return anum(r, ['by_payload', L, c[0]]); } };
       }) });
     });
-    out.push({ t: '최악 설정', cols: [
-      { k: 'worst', t: '공격', full: '최악 설정', text: true, get: worstText },
-      { k: 'worst_tpr', t: 'TPR', full: '최악 설정 TPR', hi: true, f: function (v) { return pct(v); },
-        get: function (r) { return anum(r, ['worst', 'tpr']); } },
+    out.push({ t: '설정 수', cols: [
       { k: 'n_below_90', t: 'TPR<90%', full: 'TPR<90% 설정 수', hi: false, f: function (v) { return isNum(v) ? String(v) : '—'; },
         get: function (r) { return anum(r, ['n_below_90']); } }
     ] });
@@ -697,17 +794,23 @@ th.xm button:hover { color: var(--xm); }
     });
     return out;
   }
-  function metricsGroups() {
-    var lens = lensOf();
-    var cols = ['64', '256'].filter(function (L) { return lens.indexOf(L) >= 0; }).map(function (L) {
-      return { k: 'exact_' + L, t: L + ' bit', full: '완전 복원 ' + L + ' bit', hi: true, f: function (v) { return pct(v); },
-        get: function (r) { var v = dig(r && r.extra_metrics, ['exact_' + L]); return isNum(v) ? v : null; } };
+  function analysisExactGroups() {
+    return xlens().map(function (L) {
+      function lv(g) {
+        return { k: 'x' + L + '_' + g, t: g, full: '완전복원 ' + L + ' bit · ' + g, hi: true, f: function (v) { return pct(v); },
+          get: function (r) { return xGroup(r, g, L); } };
+      }
+      return { t: '완전복원 ' + L + ' bit', cols: [
+        { k: 'x' + L + '_all', t: '종합', full: '완전복원 ' + L + ' bit (A~H 같은 무게)', hi: true, f: function (v) { return pct(v); },
+          get: function (r) { return extra(r, 'exact_' + L); } },
+        lv('clean'), lv('L1'), lv('L2'), lv('L3')
+      ] };
     });
-    return cols.length ? [{ t: '완전 복원', cols: cols }] : [];
   }
+  function anumX(r, path) { var v = dig(r && r.exact, path); return isNum(v) ? v : null; }
   var COLTABS = {
-    analysis: { box: 'ana', ttl: 'ana-ttl', name: '추가분석', groups: analysisGroups },
-    metrics: { box: 'xm', ttl: 'xm-ttl', name: '추가지표', groups: metricsGroups }
+    'analysis-exact': { box: 'anax', ttl: 'anax-ttl', name: '추가분석 (완전복원)', groups: analysisExactGroups },
+    analysis: { box: 'ana', ttl: 'ana-ttl', name: '추가분석 (TPR)', groups: analysisGroups }
   };
   function renderColTable(tab) {
     var cfg = COLTABS[tab], st = state.colSort[tab];
@@ -890,11 +993,12 @@ th.xm button:hover { color: var(--xm); }
     renderPodium(res);
     renderTable(res);
     renderHeat(ranked(state.hmet, true));
+    renderHeatX();
+    renderColTable('analysis-exact');
     renderColTable('analysis');
-    renderColTable('metrics');
   }
 
-  // ---------------------------------------------------------------- 탭 (#leaderboard / #attacks / #analysis / #metrics)
+  // ---------------------------------------------------------------- 탭 (#leaderboard / #attacks-exact / #analysis-exact / #attacks / #analysis)
   // 주소: #<탭>[?metrics=official]. 「공식 지표만」 선택이 주소에 남고, 탭 링크도 그 선택을 이어 간다.
   function hashFor(tab) { return '#' + tab + (state.official ? '?metrics=official' : ''); }
   function syncTabLinks() { TABS.forEach(function (t) { $('tab-' + t).setAttribute('href', hashFor(t)); }); }
