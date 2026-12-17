@@ -38,12 +38,14 @@ pip install -r requirements.txt
 ./nist.sh data                    # Hugging Face 에서 받기 + 확인 (또는 Google Drive tar 를 풀고 ./nist.sh check)
 
 # 3. 평가 (내 어댑터 파일 하나. 템플릿: scripts/adapters/)
-./nist.sh quick ~/my_adapter.py:MyAdapter /path/to/ckpt.pth              # 빠른 확인
-./nist.sh eval my_model_v1 ~/my_adapter.py:MyAdapter /path/to/ckpt.pth   # 본 평가 → runs/my_model_v1/
+#    <어댑터파일.py>:<클래스이름> = 어떤 파일 안의 어떤 클래스 (예: ~/my_adapter.py:MyAdapter)
+#    <결과폴더명> = runs/ 아래에 생기는 폴더 이름. preview / upload 에도 같은 이름을 쓴다
+./nist.sh quick <어댑터파일.py>:<클래스이름> <체크포인트경로>              # 빠른 확인
+./nist.sh eval <결과폴더명> <어댑터파일.py>:<클래스이름> <체크포인트경로>   # 본 평가 → runs/<결과폴더명>/
 
 # 4. 제출
-./nist.sh preview my_model_v1 "내 방법 이름"   # 1단계: 로컬 미리 보기 (http://localhost:8000)
-./nist.sh upload my_model_v1                   # 2단계: 올리기 (commit + push)
+./nist.sh preview <결과폴더명> "내 방법 이름"   # 1단계: 로컬 미리 보기 (http://localhost:8000)
+./nist.sh upload <결과폴더명>                   # 2단계: 올리기 (commit + push)
 ```
 
 모델 없이 먼저 파이프라인만 확인하려면 `사용법.md` 2.5절의 dummy 실행을 한다.

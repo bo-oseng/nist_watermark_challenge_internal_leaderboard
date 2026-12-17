@@ -75,20 +75,22 @@ tar -xf nist_bench_images.tar                   # train/, val/ 이 생긴다
 ### 4-2. 평가 돌리기
 
 ```bash
-./nist.sh quick ~/my_adapter.py:MyAdapter /path/to/ckpt.pth              # 빠른 확인 (3장, 공격 10개. 비교 대상 아님)
-./nist.sh eval my_model_v1 ~/my_adapter.py:MyAdapter /path/to/ckpt.pth   # 본 평가 (200장 x 공격 180종 x 0/64/256비트)
+./nist.sh quick <어댑터파일.py>:<클래스이름> <체크포인트경로>              # 빠른 확인 (3장, 공격 10개. 비교 대상 아님)
+./nist.sh eval <결과폴더명> <어댑터파일.py>:<클래스이름> <체크포인트경로>   # 본 평가 (200장 x 공격 180종 x 0/64/256비트)
 ```
 
-- 결과: `runs/my_model_v1/` (`report.md`, `summary.json`).
+- 결과: `runs/<결과폴더명>/` (`report.md`, `summary.json`).
+- `<어댑터파일.py>:<클래스이름>` 은 "어떤 파일 안의 어떤 클래스"를 뜻한다. 예: `~/my_adapter.py:MyAdapter`.
+- `<결과폴더명>` 은 `eval` 에 적은 이름이다. `preview`, `upload`, `hide` 등에도 같은 이름을 쓴다.
 - 체크포인트 대신 어댑터 인자를 JSON 으로 줄 수도 있다: `'{"ckpt": "...", "device": "cuda"}'`.
 
 ## 5. 제출 1단계: 로컬 미리 보기 (나만 보기)
 
 ```bash
-./nist.sh preview my_model_v1 "내 방법 이름"
+./nist.sh preview <결과폴더명> "내 방법 이름"
 ```
 
-제출 파일(`submissions/<내 아이디>/my_model_v1.json`)을 만들고 http://localhost:8000 에 띄운다 (끝내기: Ctrl+C).
+제출 파일(`submissions/<내 아이디>/<결과폴더명>.json`)을 만들고 http://localhost:8000 에 띄운다 (끝내기: Ctrl+C).
 팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. 올리지 않았으니 다른 사람에게는 안 보인다.
 
 - 다시 실행하면 새 내용으로 바뀐다 (방법 이름을 바꿔도 된다).
@@ -98,7 +100,7 @@ tar -xf nist_bench_images.tar                   # train/, val/ 이 생긴다
 ## 6. 제출 2단계: 올리기
 
 ```bash
-./nist.sh upload my_model_v1
+./nist.sh upload <결과폴더명>
 ```
 
 - 1단계에서 만든 파일을 commit + push 한다. 1~2분 뒤 리더보드에 반영된다.
@@ -106,9 +108,9 @@ tar -xf nist_bench_images.tar                   # train/, val/ 이 생긴다
 ### 숨기기 / 다시 보이기 / 삭제
 
 ```bash
-./nist.sh hide my_model_v1      # 리더보드에서 숨김 (파일은 남음)
-./nist.sh unhide my_model_v1    # 다시 보이기
-./nist.sh delete my_model_v1    # 파일 삭제 (git 기록에는 남음)
+./nist.sh hide <결과폴더명>      # 리더보드에서 숨김 (파일은 남음)
+./nist.sh unhide <결과폴더명>    # 다시 보이기
+./nist.sh delete <결과폴더명>    # 파일 삭제 (git 기록에는 남음)
 ```
 
 셋 다 commit + push 까지 한다. 자기 제출만 바꿀 수 있다.
