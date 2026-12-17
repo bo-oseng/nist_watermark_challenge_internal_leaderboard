@@ -5,16 +5,23 @@
     python scripts/submissions.py check-changes --base SHA --head SHA --actor LOGIN [--owner LOGIN]
     python scripts/submissions.py check-kit                   # kit_manifest.json == committed protected files
     python scripts/submissions.py build --out DIR             # DIR/leaderboard.json + DIR/results.csv
+    python scripts/submissions.py build --out data --public_copy _site/submissions   # + copy of the public files
 
 A submission is one JSON file written by scripts/submit_result.py:
     submissions/<GitHub 아이디>/<run_id>.json      schema "nist_bench_submission_v1"
+Optional key "visibility": "public" (default) or "hidden". A hidden run stays in git but is left out of
+leaderboard.json, results.csv, the public copy and the web page (scripts/submit_result.py --hide / --unhide).
 The GitHub Actions workflow (.github/workflows/pages.yml) runs validate, check-changes, check-kit and build, and
-deploys the web leaderboard (site/index.html + the built data) to GitHub Pages. Nothing is committed by the bot.
+deploys the web leaderboard (site/index.html + the built data) to GitHub Pages. On a push to main the bot
+(github-actions[bot]) also commits data/leaderboard.json and data/results.csv when they changed ("[skip ci]").
 
 check-changes: every file added, changed or deleted under submissions/ between --base and --head must be in the
-folder of --actor (case is ignored). The --owner may change any file.
+folder of --actor (case is ignored): add, change (for example hide) and delete own files. The --owner may change
+any submission file. data/ belongs to the bot: a human push that changes data/ is rejected (the owner gets a
+warning only).
 
 한국어 요약: 제출 파일 검사, "자기 폴더만 바꿨는지" 검사, 웹 리더보드 데이터 만들기. 보호된 파일이다. 고치지 않는다.
+"visibility": "hidden" 인 제출은 리더보드·CSV·웹에서 빠진다 (파일은 저장소에 남는다). data/ 는 봇만 고친다.
 """
 from __future__ import annotations
 
@@ -31,6 +38,9 @@ import sys
 
 KIT_ROOT = Path(__file__).resolve().parents[1]
 SUBMISSIONS_DIR = "submissions"
+DATA_DIR = "data"                  # bot-owned: data/leaderboard.json, data/results.csv (committed by the workflow)
+BOT_LOGIN = "github-actions[bot]"
+VISIBILITY = ("public", "hidden")
 SCHEMA = "nist_bench_submission_v1"
 SITE_SCHEMA = "nist_bench_leaderboard_v1"
 SPEC_VERSION = "NIST_eval_v1"
@@ -67,6 +77,7 @@ TOP_KEYS = {
     "comparable": bool, "not_comparable_reasons": list, "metrics": dict, "groups": dict,
     "run_time_utc": str, "submitted_utc": str, "summary_sha256": str, "submit_tool": str,
 }
+OPTIONAL_KEYS = {"visibility": str}    # "public" (default) or "hidden"
 # metric: (low, high) allowed range; None = any finite number
 METRICS = {
     "tpr": (0, 1), "fpr": (0, 1), "auc": (0, 1), "tau": None, "mean_ber": (0, 1), "ber_64": (0, 1),
@@ -96,12 +107,12 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
     if not isinstance(data, dict):
         return ["JSON 최상위가 객체가 아니다"]
     missing = sorted(set(TOP_KEYS) - set(data))
-    extra = sorted(set(data) - set(TOP_KEYS))
+    extra = sorted(set(data) - set(TOP_KEYS) - set(OPTIONAL_KEYS))
     if missing:
         errs.append(f"빠진 키: {', '.join(missing)}")
     if extra:
         errs.append(f"모르는 키: {', '.join(extra)}")
-    for key, kind in TOP_KEYS.items():
+    for key, kind in {**TOP_KEYS, **OPTIONAL_KEYS}.items():
         if key not in data:
             continue
         v = data[key]
@@ -112,6 +123,8 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
         return errs
     if data["schema"] != SCHEMA:
         errs.append(f"schema 가 {SCHEMA} 가 아니다")
+    if "visibility" in data and data["visibility"] not in VISIBILITY:
+        errs.append(f"visibility: \"public\" 또는 \"hidden\" ({data['visibility']!r})")
     if not GH_LOGIN_RE.match(data["github"]):
         errs.append(f"github: GitHub 아이디 형식이 아니다: {data['github']!r}")
     if not RUN_ID_RE.match(data["run_id"]):
@@ -195,6 +208,10 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
     return errs
 
 
+def is_hidden(data: dict) -> bool:
+    return data.get("visibility") == "hidden"
+
+
 def load_submission(path: Path) -> tuple[dict | None, list[str]]:
     try:
         raw = path.read_bytes()
@@ -267,8 +284,8 @@ def _git(root: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout
 
 
-def changed_paths(root: Path, base: str, head: str) -> list[str]:
-    """Paths under submissions/ that differ between base and head (added, changed, deleted; renames = both)."""
+def changed_paths(root: Path, base: str, head: str, folder: str = SUBMISSIONS_DIR) -> list[str]:
+    """Paths under folder/ that differ between base and head (added, changed, deleted; renames = both)."""
     if not base or set(base) == {"0"}:
         base = EMPTY_TREE
     else:
@@ -279,7 +296,7 @@ def changed_paths(root: Path, base: str, head: str) -> list[str]:
         except subprocess.CalledProcessError:
             print(f"[check-changes] base {base[:12]} 를 찾지 못했다 (force push?). 모든 제출 파일을 새 것으로 본다")
             base = EMPTY_TREE
-    out = _git(root, "diff", "--name-only", "--no-renames", "-z", base, head, "--", SUBMISSIONS_DIR + "/")
+    out = _git(root, "diff", "--name-only", "--no-renames", "-z", base, head, "--", folder + "/")
     return [p for p in out.split("\0") if p]
 
 
@@ -288,10 +305,17 @@ def check_changes(root: Path, base: str, head: str, actor: str, owner: str) -> l
     print(f"[check-changes] actor {actor}, {len(paths)} changed file(s) under {SUBMISSIONS_DIR}/")
     for p in paths:
         print(f"  {p}")
-    if actor.lower() == owner.lower():
-        print(f"[check-changes] {actor} 는 저장소 주인이다: 모든 파일을 바꿀 수 있다")
-        return []
     errs = []
+    if actor != BOT_LOGIN:
+        data_paths = changed_paths(root, base, head, DATA_DIR)
+        if data_paths and actor.lower() == owner.lower():
+            print(f"[check-changes] 경고: {DATA_DIR}/ 는 봇이 만든다. 다음 빌드가 덮어쓴다: {', '.join(data_paths)}")
+        else:
+            errs += [f"{p}: {DATA_DIR}/ 는 봇(GitHub Actions)만 고친다. 이 변경을 빼고 다시 push 한다 "
+                     f"(git checkout origin/main -- {DATA_DIR})" for p in data_paths]
+    if actor.lower() == owner.lower():
+        print(f"[check-changes] {actor} 는 저장소 주인이다: 모든 제출 파일을 바꿀 수 있다")
+        return errs
     for p in paths:
         parts = p.split("/")
         if len(parts) < 3 or parts[1].lower() != actor.lower():
@@ -356,8 +380,13 @@ def _when(item: dict) -> float:
         return 0.0
 
 
+def public_items(items: list[dict]) -> list[dict]:
+    """Submissions shown on the leaderboard: everything except "visibility": "hidden"."""
+    return [it for it in items if not is_hidden(it["data"])]
+
+
 def build_data(items: list[dict], kit_version: str | None, repo: str | None = None) -> dict:
-    items = sorted(items, key=lambda it: (-_when(it), it["path"]))
+    items = sorted(public_items(items), key=lambda it: (-_when(it), it["path"]))
     comparable = [it for it in items if it["data"]["comparable"]]
     members: dict[str, dict] = {}
     for it in items:
@@ -405,7 +434,7 @@ def build_csv(items: list[dict]) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(CSV_COLUMNS)
-    for it in sorted(items, key=lambda it: (-_when(it), it["path"])):
+    for it in sorted(public_items(items), key=lambda it: (-_when(it), it["path"])):
         d, m = it["data"], it["data"]["metrics"]
         row = [d["github"], d["run_id"], d["method"], d["payloads"], d["mode"], d["comparable"]]
         row += [m[k] for k in METRICS]
@@ -443,6 +472,8 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build", help="leaderboard.json, results.csv 만들기")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--repo", default=None, help="owner/name (기본: 환경 변수 GITHUB_REPOSITORY)")
+    b.add_argument("--public_copy", type=Path, default=None,
+                   help="공개(hidden 아님) 제출 파일만 이 폴더에 <아이디>/<run_id>.json 으로 복사한다 (웹 사이트용)")
     args = ap.parse_args(argv)
     root = args.root.resolve()
 
@@ -451,7 +482,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[validate] 제출 파일 {len(items)}개 통과")
         return _report("validate", errs)
     if args.cmd == "check-changes":
-        if not GH_LOGIN_RE.match(args.actor):
+        if args.actor != BOT_LOGIN and not GH_LOGIN_RE.match(args.actor):
             return _report("check-changes", [f"actor 가 GitHub 아이디 형식이 아니다: {args.actor!r}"])
         return _report("check-changes", check_changes(root, args.base, args.head, args.actor, args.owner))
     if args.cmd == "check-kit":
@@ -468,11 +499,30 @@ def main(argv: list[str] | None = None) -> int:
             kit_version = None
         data = build_data(items, kit_version, args.repo or os.environ.get("GITHUB_REPOSITORY"))
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "leaderboard.json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n",
-                                                   encoding="utf-8")
-        (args.out / "results.csv").write_text(build_csv(items), encoding="utf-8")
+        lb_path = args.out / "leaderboard.json"
+        # Same content as the file already there (the committed data/): keep its generated_at, so the bot commits
+        # data/ only when something really changed. generated_at = when the content last changed.
+        try:
+            old = json.loads(lb_path.read_text(encoding="utf-8"))
+            if isinstance(old, dict) and isinstance(old.get("generated_at"), str) and \
+                    {k: v for k, v in old.items() if k != "generated_at"} == \
+                    {k: v for k, v in data.items() if k != "generated_at"}:
+                data["generated_at"] = old["generated_at"]
+        except (OSError, json.JSONDecodeError):
+            pass
+        lb_path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        (args.out / "results.csv").write_text(build_csv(items), encoding="utf-8", newline="\n")
+        n_hidden = len(items) - len(public_items(items))
+        if args.public_copy is not None:
+            import shutil
+
+            for it in public_items(items):
+                dest = args.public_copy / Path(it["path"]).relative_to(SUBMISSIONS_DIR)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / it["path"], dest)
         print(f"[build] {args.out}: 제출 {data['counts']['total_runs']}개 "
-              f"(비교 가능 {data['counts']['comparable_runs']}개), 제출자 {len(data['members'])}명")
+              f"(비교 가능 {data['counts']['comparable_runs']}개), 제출자 {len(data['members'])}명"
+              f"{f', 숨긴 제출 {n_hidden}개는 뺐다' if n_hidden else ''}")
         return 0
     return 2
 

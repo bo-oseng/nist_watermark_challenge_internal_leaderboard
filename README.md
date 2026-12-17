@@ -7,6 +7,9 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
 - 키트 버전 1.2 (공격 명세 `NIST_eval_v1`, 채점 `score_v2`). 쉬운 안내: [`사용법.md`](사용법.md). 세부 규칙: [`참고서.md`](참고서.md).
   디코더 쓰는 법: [`디코더_작성_가이드.md`](디코더_작성_가이드.md). AI 코딩 도구 규칙: [`AGENTS.md`](AGENTS.md).
 - 공개 저장소다. 제출 파일(점수, run_id, 방법 이름, GitHub 아이디)은 누구나 볼 수 있다.
+- **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/leaderboard.json`](data/leaderboard.json).
+  GitHub Actions 봇이 push 마다 다시 만들어 커밋한다.
+- **이미지**: 공개 Hugging Face 데이터셋 [`ses7720/nist_watermark_internal_bench_data`](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data). `scripts/download_data.py` 가 받는다.
 
 ## 빠른 시작
 
@@ -18,6 +21,7 @@ pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorc
 pip install -r requirements.txt
 
 # 2. 평가용 이미지 (val 200장, 약 580 MB). 학습용 train 까지 받으려면 --val_only 를 뺀다 (약 4.6 GB 더)
+#    공개 데이터셋이라 Hugging Face 로그인이 필요 없다. 받은 파일마다 MD5 를 확인한다
 python scripts/download_data.py --val_only
 python scripts/self_check.py                      # FAIL 줄이 없으면 된다
 
@@ -40,6 +44,13 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
 push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
 
 - **평가한 컴퓨터에서 push 가 될 때**: `submit_result.py ... --push` 한 줄이면 끝이다 (add, commit, pull --rebase, push).
+- **웹으로 올리기** (git 없이): `--out .` 으로 파일만 만들고, 웹 리더보드의 **「제출하기」** 버튼을 누른다. 처음 한 번 GitHub 아이디를
+  묻고 이 브라우저에 기억한다. 안내에 따라 GitHub 업로드 페이지(`submissions/<내 아이디>/`)에 그 파일을 끌어 놓고 「Commit changes」.
+
+  ```bash
+  python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub 아이디> --out .   # ./<run_id>.json 만 쓴다
+  ```
+
 - **평가 서버에 GitHub 로그인이 없을 때**: `--push` 없이 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
   **같은 경로**로 복사한 뒤 거기서 올린다.
 
@@ -52,7 +63,18 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 
 - 내 폴더(`submissions/<내 아이디>/`)만 바꾼다. 다른 사람 폴더를 바꾼 push 는 검사에서 실패한다 (저장소 주인은 예외).
 - 같은 run_id 를 다시 내려면 `--replace` (바꾸기) 또는 `--run_id <새 이름>` (따로 남기기).
-- 제출 파일은 손으로 고치지 않는다. 비밀, 경로, 개인 메모를 `--method` 에 쓰지 않는다 (공개 저장소).
+- **숨기기 / 다시 보이기 / 지우기** (내 제출만): 파일에 `"visibility": "hidden"` 이 있으면 리더보드, 「전체 기록」, `results.csv` 에서
+  빠진다. 파일은 저장소에 남는다. 명령 한 줄이 커밋 하나를 만든다 (`--push` 를 붙이면 올리기까지):
+
+  ```bash
+  python scripts/submit_result.py --github <내 아이디> --hide <run_id> --push     # 숨기기
+  python scripts/submit_result.py --github <내 아이디> --unhide <run_id> --push   # 다시 보이기
+  python scripts/submit_result.py --github <내 아이디> --delete <run_id> --push   # 파일 지우기 (git 기록에는 남는다)
+  ```
+
+  웹 리더보드에서도 된다: 기억한 아이디와 같은 줄에 「숨기기」(GitHub 편집 페이지, 넣을 줄을 알려 준다)와 「삭제」(GitHub 삭제 페이지) 링크가 붙는다.
+- 제출 파일은 손으로 고치지 않는다 (예외: `"visibility"` 한 줄). 비밀, 경로, 개인 메모를 `--method` 에 쓰지 않는다 (공개 저장소).
+- `data/` 는 봇이 만든다. 손으로 고친 push 는 검사에서 실패한다.
 - 자세한 설명과 오류 대처: `사용법.md` 7.4절.
 
 ## 비교 규칙
@@ -81,7 +103,8 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 | `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 `scripts/download_data.py` 로 받는다 |
 | `submissions/<GitHub 아이디>/<run_id>.json` | 팀 제출 파일 |
 | `site/index.html` | 웹 리더보드 화면 |
-| `.github/workflows/pages.yml` | push 마다 제출 검사 (`scripts/submissions.py`) + GitHub Pages 배포. 봇은 커밋하지 않는다 |
+| `data/leaderboard.json`, `data/results.csv` | 리더보드 데이터 (숨긴 제출 제외). 봇(github-actions)이 바뀔 때만 커밋한다 (`[skip ci]`). 사람은 고치지 않는다 |
+| `.github/workflows/pages.yml` | push 마다 제출 검사 (`scripts/submissions.py`) + `data/` 커밋 + GitHub Pages 배포 |
 | `runs/` | 내 실행 결과 (git 에 올라가지 않는다) |
 
 ## 저장소 주인(관리자)이 할 일
@@ -89,8 +112,10 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 1. **GitHub Pages 켜기**: Settings → Pages → Build and deployment → Source: **GitHub Actions**. 그다음 Actions 탭에서
    `leaderboard` 워크플로를 한 번 실행한다 (Run workflow). 첫 push 의 배포는 Pages 를 켜기 전이라 실패할 수 있다.
 2. **팀원 초대**: Settings → Collaborators → Add people (팀원의 GitHub 아이디). 초대받은 사람만 push 할 수 있다.
-3. **이미지 저장소**: Hugging Face 에 데이터셋 저장소를 만들고 train/, val/ 을 올린다 (`scripts/prepare_hf_upload.md`).
-   그다음 `configs/data_source.json` 의 `repo_id` 를 채우고, `python scripts/make_kit_manifest.py` 로 `kit_manifest.json` 을
-   다시 만들어 함께 커밋한다 (`configs/` 는 보호된 폴더다).
+3. **이미지 저장소**: 공개 데이터셋 `ses7720/nist_watermark_internal_bench_data` 에 train/, val/ 이 있다. `configs/data_source.json` 의 `repo_id` 가 그것을
+   가리킨다 (`scripts/prepare_hf_upload.md`). 이미지를 바꾸면 다시 올리고, 보호된 파일이 바뀌면 manifest 를 다시 만든다.
 4. 보호된 파일을 고칠 때마다 `make_kit_manifest.py` 를 다시 실행한다 (val 이미지가 있는 clone 에서). 안 하면 Actions 의 `check-kit` 이 실패한다.
 5. 잘못 올라온 제출은 주인이 고치거나 지운다 (주인은 모든 폴더를 바꿀 수 있다).
+6. `data/` 커밋은 Actions 의 `GITHUB_TOKEN` 으로 한다 (워크플로의 `contents: write`). main 에 branch protection 을 켜면 봇 push 가
+   막힐 수 있다 (그때는 경고만 나오고 웹 배포는 된다). Settings → Actions → General → Workflow permissions 가 읽기 전용이어도
+   워크플로 안의 `permissions:` 가 우선한다.

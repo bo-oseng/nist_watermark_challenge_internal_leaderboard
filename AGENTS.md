@@ -98,11 +98,17 @@ Internal options (the kit passes them to its own GPU sub-processes; never set th
 | `--push` | OK | 파일을 쓴 뒤 `git add` / `commit` / `pull --rebase` / `push` |
 | `--repo DIR` | OK | 파일을 쓸 다른 clone (기본: 이 키트가 든 저장소) |
 | `--dry_run` | OK | 파일 내용만 보여 준다. 아무것도 쓰지 않는다 |
+| `--out DIR` | OK | 파일만 `DIR/<run_id>.json` 으로 쓴다 (git 없음, 커밋 없음). 웹 업로드용 (리더보드의 「제출하기」) |
+| `--hide RUN_ID` | OK | 내 제출 하나를 숨긴다 (`"visibility": "hidden"`, 파일은 남는다). 커밋 1개, `--push` 면 올리기까지 |
+| `--unhide RUN_ID` | OK | 숨긴 내 제출을 다시 보이게 한다. 커밋 1개 |
+| `--delete RUN_ID` | OK | 내 제출 파일을 지운다 (git 기록에는 남는다). 커밋 1개 |
 
 - Ask the user for their GitHub login. Never guess it, and never submit for someone else.
 - Run `--dry_run` first and show the user the summary. Write and push only when the user agrees.
 - Change files only in `submissions/<the user's login>/`. GitHub Actions rejects a push that changes another person's folder.
-- Never edit a submission file by hand. Never put secrets, paths or private notes in `--method`: the repo is public.
+- Never edit a submission file by hand (only exception: the one line `"visibility": "hidden"`; prefer `--hide`). Never put secrets, paths or private notes in `--method`: the repo is public.
+- Hide, unhide or delete only the user's own runs, and only when the user asks (`--hide` / `--unhide` / `--delete RUN_ID`, `--dry_run` first).
+- Never edit `data/` (`leaderboard.json`, `results.csv`): GitHub Actions makes and commits it. A push that changes it is rejected.
 - Submitting a NOT comparable run is allowed. It appears only in the "전체 기록" list of the web leaderboard, never in the ranking.
 - If the machine cannot push (no GitHub auth), write the file without `--push` and tell the user to copy that one file to the same path in a clone that can push.
 
@@ -115,7 +121,7 @@ Internal options (the kit passes them to its own GPU sub-processes; never set th
 - `inputs/instructions.xml` and `inputs/payloads_*.csv` (the messages to embed).
 - `val/` images, `val/metadata.csv`, `manifests/val_manifest.csv`, `manifests/val_topics.csv`.
 - `configs/` (the official NIST validator, and `data_source.json` = the Hugging Face image repo) and `weights/` (R-LPIPS weights).
-- `.github/workflows/`, `site/`, `.gitattributes`, `.gitignore` (the repo machinery). Other people's folders in `submissions/`.
+- `.github/workflows/`, `site/`, `data/`, `.gitattributes`, `.gitignore` (the repo machinery). Other people's folders in `submissions/`.
 - `kit_manifest.json`. Never regenerate it (`scripts/make_kit_manifest.py` is for the kit maintainers only).
 
 ## Protected run options (debug only)

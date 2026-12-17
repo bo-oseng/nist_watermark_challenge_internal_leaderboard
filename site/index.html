@@ -8,7 +8,10 @@
 <!--
   GitHub Pages 리더보드. data/leaderboard.json (schema nist_bench_leaderboard_v1) 의 runs 로 순위를 직접 계산한다.
   data/ 는 GitHub Actions 가 submissions/<GitHub 아이디>/<run_id>.json 에서 만든다 (scripts/submissions.py build).
-  전체 기록 = leaderboard.json 의 archive (비교 불가 제출 포함). 각 줄은 submissions/ 의 원본 JSON 으로 연결된다.
+  전체 기록 = leaderboard.json 의 archive (비교 불가 제출 포함). 각 줄의 "파일" = GitHub 의 원본 JSON (blob 보기).
+  "visibility": "hidden" 인 제출은 build 가 이미 뺀다. 이 화면도 한 번 더 거른다.
+  제출하기 = 방문자의 GitHub 아이디를 한 번 묻고 localStorage 에 기억한다 (로그인 아님, 토큰 없음, GitHub API 쓰기 없음).
+  그 아이디의 줄에는 "숨기기" (GitHub 편집 페이지) 와 "삭제" (GitHub 삭제 페이지) 링크가 붙는다. 실제 권한은 GitHub 가 본다.
   제출자 = GitHub 아이디: 프로필 사진은 github.com/<아이디>.png (못 받으면 색 동그라미에 첫 글자).
   외부 라이브러리 없음. 데이터의 글자는 모두 textContent 로 넣는다 (HTML 로 해석하지 않는다).
 -->
@@ -125,6 +128,32 @@ details.box > summary small { font-weight: 400; font-size: 11.5px; color: var(--
 td.nc { color: var(--err-fg); cursor: help; }
 .arch-member h3 { font-size: 13.5px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
 .arch-member h3 small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+td.act { white-space: nowrap; }
+td.act a { margin-right: 8px; font-size: 12px; }
+td.act a:last-child { margin-right: 0; }
+td.act a.mine { color: var(--err-fg); }
+.acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.me { font-size: 12px; color: var(--muted); }
+.me button { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.btn { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--primary);
+  background: var(--primary); color: var(--primary-fg); cursor: pointer; text-decoration: none; display: inline-block; }
+.btn.sec { background: transparent; color: var(--fg); border-color: var(--border); font-weight: 400; }
+.btn:focus-visible, .me button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+dialog.modal { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg);
+  padding: 18px 20px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+dialog.modal::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog.modal h3 { margin: 0 0 10px; font-size: 16px; }
+dialog.modal ol { margin: 6px 0 10px; padding-left: 20px; }
+dialog.modal li { margin: 6px 0; }
+dialog.modal p { margin: 6px 0; }
+dialog.modal code, dialog.modal pre { font-family: var(--mono); font-size: 12px; background: var(--rk-bg); border-radius: 6px; }
+dialog.modal code { padding: 1px 5px; }
+dialog.modal pre { padding: 8px 10px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; }
+dialog.modal input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--fg); margin: 6px 0; }
+dialog.modal .small { font-size: 12px; color: var(--muted); }
+dialog.modal .err { color: var(--err-fg); font-size: 12px; min-height: 1em; }
+dialog.modal .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
 .foot { font-size: 11.5px; color: var(--muted); }
 .foot p { margin: 2px 0; }
 @media (max-width: 640px) {
@@ -144,7 +173,11 @@ td.nc { color: var(--err-fg); cursor: help; }
       <h1>NIST 워터마크 내부 벤치 리더보드</h1>
       <div class="sub" id="sub">불러오는 중…</div>
     </div>
-    <span id="badge"></span>
+    <div class="acts">
+      <span id="badge"></span>
+      <span class="me" id="me"></span>
+      <button type="button" class="btn" id="submit-btn">제출하기</button>
+    </div>
   </div>
 
   <div class="box ctl" aria-label="보기 설정">
@@ -175,6 +208,12 @@ td.nc { color: var(--err-fg); cursor: help; }
   <div class="foot" id="foot"></div>
 </div>
 
+<dialog class="modal" id="modal" aria-labelledby="modal-title">
+  <h3 id="modal-title"></h3>
+  <div id="modal-body"></div>
+  <div class="btns" id="modal-btns"></div>
+</dialog>
+
 <script>
 (function () {
   'use strict';
@@ -184,8 +223,11 @@ td.nc { color: var(--err-fg); cursor: help; }
   var HEAT_LO = 0.90, HEAT_HI = 0.99;    // 빨강 ≤90%, 초록 ≥99%
   var GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
   var PAYLOAD_ORDER = ['0/64/256', '0/64', '0/256', '64/256', '0', '64', '256'];
-  var state = { data: null, grp: null, met: 'tpr', who: {} };
+  var state = { data: null, grp: null, met: 'tpr', who: {}, login: null };
   var FILE_RE = /^submissions\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json$/;
+  var REPO_DEFAULT = 'bo-oseng/nist_watermark_challenge_internal_leaderboard';
+  var REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+  var LOGIN_KEY = 'nist_lb_github_login';
 
   // ---------------------------------------------------------------- helpers
   function $(id) { return document.getElementById(id); }
@@ -221,6 +263,28 @@ td.nc { color: var(--err-fg); cursor: help; }
     return parts.length > 1 ? parts.join(' / ') : p + '만';
   }
   function payloadRank(p) { var i = PAYLOAD_ORDER.indexOf(p); return i < 0 ? 99 : i; }
+
+  function visible(r) { return r && r.visibility !== 'hidden'; }   // build 가 이미 뺀다. 한 번 더 거른다
+  function repoSlug() {
+    var r = state.data && state.data.repo;
+    return typeof r === 'string' && REPO_RE.test(r) ? r : REPO_DEFAULT;
+  }
+  function ghUrl(kind, path) {       // kind: blob | edit | delete | upload | tree
+    return 'https://github.com/' + repoSlug() + '/' + kind + '/main/' +
+      String(path).split('/').map(encodeURIComponent).join('/');
+  }
+
+  // ---------------------------------------------------------------- 내 GitHub 아이디 (이 브라우저에만 저장)
+  function getLogin() {
+    try { var v = window.localStorage.getItem(LOGIN_KEY); return v && GH_LOGIN.test(v) ? v : null; }
+    catch (err) { return null; }
+  }
+  function setLogin(v) {
+    try { if (v) window.localStorage.setItem(LOGIN_KEY, v); else window.localStorage.removeItem(LOGIN_KEY); }
+    catch (err) { /* 저장 못 해도 이번 화면에서는 쓴다 */ }
+    state.login = v || null;
+  }
+  function isMine(member) { return !!state.login && key(member) === key(state.login); }
 
   // ---------------------------------------------------------------- submitter (GitHub login)
   function memberColor(name) {       // 아이디 해시 → 고정 색
@@ -296,7 +360,7 @@ td.nc { color: var(--err-fg); cursor: help; }
   function val(r, m) { return m.attack ? groupTpr(r, m.attack) : (isNum(r[m.k]) ? r[m.k] : null); }
 
   // ---------------------------------------------------------------- data selection
-  function runs() { return Array.isArray(state.data.runs) ? state.data.runs : []; }
+  function runs() { return Array.isArray(state.data.runs) ? state.data.runs.filter(visible) : []; }
   function groupRuns() { return runs().filter(function (r) { return r.payloads === state.grp; }); }
   function groupsPresent() {
     var seen = {};
@@ -449,6 +513,7 @@ td.nc { color: var(--err-fg); cursor: help; }
       hr.appendChild(th);
     });
     hr.appendChild(el('th', null, '날짜'));
+    hr.appendChild(el('th', 'l', '파일'));
     thead.appendChild(hr); table.appendChild(thead);
     var tbody = el('tbody');
     res.rows.forEach(function (r, i) {
@@ -462,6 +527,7 @@ td.nc { color: var(--err-fg); cursor: help; }
         tr.appendChild(td);
       });
       var dt = el('td', null, shortDay(r.submitted)); dt.title = when(r.submitted); tr.appendChild(dt);
+      tr.appendChild(actionsCell(r));
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -507,19 +573,36 @@ td.nc { color: var(--err-fg); cursor: help; }
   }
 
   // ---------------------------------------------------------------- archive (전체 기록)
-  function fileLink(file) {
-    if (!file || !FILE_RE.test(file)) return null;
-    var link = el('a', null, 'JSON');
-    link.href = file;
-    link.title = file;
-    return link;
+  function extLink(text, href, title, cls) {
+    var a = el('a', cls || null, text);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    if (title) a.title = title;
+    return a;
+  }
+  // "파일" (GitHub blob 보기) + 내 제출이면 "숨기기" (편집 페이지) / "삭제" (삭제 페이지)
+  function actionsCell(r) {
+    var td = el('td', 'l act');
+    var file = r && r.file;
+    if (!file || !FILE_RE.test(file)) { td.textContent = '—'; return td; }
+    td.appendChild(extLink('파일', ghUrl('blob', file), 'GitHub 에서 원본 JSON 보기: ' + file, 'act-file'));
+    if (isMine(r.member)) {
+      var hide = extLink('숨기기', ghUrl('edit', file), '리더보드에서 숨기기 (GitHub 편집 페이지)', 'mine act-hide');
+      hide.addEventListener('click', function (ev) { ev.preventDefault(); showHide(r); });
+      td.appendChild(hide);
+      var del = extLink('삭제', ghUrl('delete', file), '이 제출 파일 지우기 (GitHub 삭제 페이지)', 'mine act-del');
+      del.addEventListener('click', function (ev) { ev.preventDefault(); showDelete(r); });
+      td.appendChild(del);
+    }
+    return td;
   }
   function renderArchive() {
     var body = $('archive-body'); clear(body);
-    var list = Array.isArray(state.data.archive) ? state.data.archive.slice() : [];
+    var list = Array.isArray(state.data.archive) ? state.data.archive.filter(visible) : [];
     var nc = list.filter(function (r) { return !r.comparable; }).length;
     $('archive-sum').textContent = '지금까지 올라온 제출 ' + list.length + '개' + (nc ? ' (비교 불가 ' + nc + '개 포함)' : '') +
-      ' · 원본은 저장소의 submissions/ 폴더';
+      ' · 원본은 저장소의 submissions/ 폴더 (숨긴 제출은 빠져요)';
     if (!list.length) { body.appendChild(el('div', 'empty', '아직 올라온 제출이 없어요.')); return; }
     list.sort(function (x, y) { return timeOf(y.submitted) - timeOf(x.submitted); });
     var byMember = {}, order = [];
@@ -535,7 +618,7 @@ td.nc { color: var(--err-fg); cursor: help; }
       var h = el('h3'); h.appendChild(who(g.name, true, true)); h.appendChild(el('small', null, g.rows.length + '개'));
       sec.appendChild(h);
       var sc = el('div', 'scroll'), table = el('table'), thead = el('thead'), hr = el('tr');
-      [['제출 시각', 'l'], ['비트 조합', 'l'], ['방법', 'l'], ['run_id', 'l'], ['비교', 'l'], ['TPR@1%FPR'], ['AUC'], ['PSNR'], ['원본', 'l']].forEach(function (c) {
+      [['제출 시각', 'l'], ['비트 조합', 'l'], ['방법', 'l'], ['run_id', 'l'], ['비교', 'l'], ['TPR@1%FPR'], ['AUC'], ['PSNR'], ['파일', 'l']].forEach(function (c) {
         hr.appendChild(el('th', c[1] || null, c[0]));
       });
       thead.appendChild(hr); table.appendChild(thead);
@@ -555,9 +638,7 @@ td.nc { color: var(--err-fg); cursor: help; }
         tr.appendChild(el('td', null, pct(r.tpr)));
         tr.appendChild(el('td', null, fix(r.auc, 4)));
         tr.appendChild(el('td', null, fix(r.psnr, 2)));
-        var tl = el('td', 'l'), link = fileLink(r.file);
-        if (link) tl.appendChild(link); else tl.textContent = '—';
-        tr.appendChild(tl);
+        tr.appendChild(actionsCell(r));
         tbody.appendChild(tr);
       });
       table.appendChild(tbody); sc.appendChild(table); sec.appendChild(sc); body.appendChild(sec);
@@ -582,18 +663,119 @@ td.nc { color: var(--err-fg); cursor: help; }
       '. 비트 조합이 다르면 서로 비교하지 않아요. 제출자 이름은 GitHub 아이디예요.'));
     f.appendChild(el('p', null, 'TPR@1%FPR = 원본을 잘못 잡는 비율을 1%로 맞춘 뒤 워터마크 이미지를 찾은 비율 (공격 그룹 A~H 같은 무게).'));
     var p = el('p', null, '모든 제출의 원본 JSON 은 저장소의 submissions/ 폴더에 있어요 (git 기록이 곧 제출 기록). ');
-    if (typeof d.repo === 'string' && /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(d.repo)) {
-      var a = el('a', null, '저장소 열기');
-      a.href = 'https://github.com/' + d.repo;
-      a.target = '_blank'; a.rel = 'noopener noreferrer';
-      p.appendChild(a);
-      p.appendChild(document.createTextNode(' · '));
-    }
+    p.appendChild(extLink('저장소 열기', 'https://github.com/' + repoSlug()));
+    p.appendChild(document.createTextNode(' · '));
     var csvLink = el('a', null, '표 내려받기 (results.csv)');
     csvLink.href = 'data/results.csv';
     p.appendChild(csvLink);
     f.appendChild(p);
   }
+
+  // ---------------------------------------------------------------- 모달 (제출 안내, 아이디, 숨기기, 삭제)
+  function code(text) { return el('code', null, text); }
+  function para(parts, cls) {        // parts: 문자열 또는 노드
+    var p = el('p', cls || null);
+    parts.forEach(function (x) { p.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+    return p;
+  }
+  function li(parts) { var x = para(parts); var l = el('li'); while (x.firstChild) l.appendChild(x.firstChild); return l; }
+  function closeModal() {
+    var m = $('modal');
+    if (m.open && typeof m.close === 'function') m.close(); else m.removeAttribute('open');
+  }
+  function openModal(title, nodes, buttons) {
+    var m = $('modal');
+    $('modal-title').textContent = title;
+    var body = $('modal-body'); clear(body);
+    nodes.forEach(function (n) { body.appendChild(n); });
+    var btns = $('modal-btns'); clear(btns);
+    buttons.forEach(function (b) { btns.appendChild(b); });
+    var close = el('button', 'btn sec', '닫기'); close.type = 'button'; close.id = 'modal-close';
+    close.addEventListener('click', closeModal);
+    btns.appendChild(close);
+    if (!m.open) { if (typeof m.showModal === 'function') m.showModal(); else m.setAttribute('open', ''); }
+  }
+  function goButton(text, href, id) {
+    var a = extLink(text, href, null, 'btn');
+    if (id) a.id = id;
+    a.addEventListener('click', function () { setTimeout(closeModal, 0); });
+    return a;
+  }
+  function renderMe() {
+    var me = $('me'); clear(me);
+    if (!state.login) return;
+    me.appendChild(document.createTextNode('나: ' + state.login + ' · '));
+    var b = el('button', null, '바꾸기'); b.type = 'button';
+    b.title = '이 브라우저에 기억한 GitHub 아이디 바꾸기';
+    b.addEventListener('click', function () { askLogin(null); });
+    me.appendChild(b);
+  }
+  function askLogin(then) {
+    var input = el('input'); input.type = 'text'; input.id = 'login-input'; input.autocomplete = 'username';
+    input.placeholder = '예: bo-oseng'; input.value = state.login || ''; input.spellcheck = false;
+    input.setAttribute('aria-label', 'GitHub 아이디');
+    var err = el('div', 'err'); err.id = 'login-err';
+    function save() {
+      var v = String(input.value || '').trim().replace(/^@/, '');
+      if (!v) { setLogin(null); closeModal(); renderMe(); redrawActions(); return; }
+      if (!GH_LOGIN.test(v)) { err.textContent = 'GitHub 아이디 형식이 아니에요 (영문·숫자·하이픈, 39자 이내).'; return; }
+      setLogin(v); closeModal(); renderMe(); redrawActions();
+      if (then) then();
+    }
+    input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); save(); } });
+    var ok = el('button', 'btn', '저장'); ok.type = 'button'; ok.id = 'login-save';
+    ok.addEventListener('click', save);
+    openModal('내 GitHub 아이디', [
+      para(['github.com/<아이디> 의 아이디를 적어요. 제출 폴더 이름(submissions/<아이디>/)이 돼요.']),
+      input, err,
+      para(['로그인이 아니에요. 이 브라우저에만 기억해요 (localStorage). 비밀번호나 토큰은 묻지 않아요. ' +
+        '비워 두고 저장하면 지워요.'], 'small')
+    ], [ok]);
+    setTimeout(function () { try { input.focus(); } catch (e2) { /* */ } }, 0);
+  }
+  function showGuide() {
+    var login = state.login;
+    var cmd = 'python scripts/submit_result.py --run_dir runs/<이름> --github ' + login + ' --out .';
+    openModal('제출하기 (' + login + ')', [
+      el('ol', null)
+    ], [goButton('업로드 페이지 열기', ghUrl('upload', 'submissions/' + login), 'upload-link')]);
+    var ol = $('modal-body').firstChild;
+    ol.appendChild(li(['평가가 끝난 서버에서 제출 파일을 만들어요:']));
+    ol.lastChild.appendChild(el('pre', null, cmd));
+    ol.lastChild.appendChild(para([code('<run_id>.json'), ' 파일 하나가 생겨요. 파일 이름과 내용은 고치지 않아요.'], 'small'));
+    ol.appendChild(li(['「업로드 페이지 열기」를 눌러요. 내 폴더 ', code('submissions/' + login + '/'),
+      ' 업로드 화면이 열려요. 파일을 끌어 놓고 「Commit changes」를 눌러요.']));
+    ol.appendChild(li(['몇 분 뒤 GitHub Actions 가 파일을 검사하고 리더보드를 다시 만들어요. ' +
+      '저장소 Actions 탭에 빨간 X 가 뜨면 그 로그에 이유가 있어요.']));
+    var body = $('modal-body');
+    body.appendChild(para(['저장소에 초대된 사람(Collaborator)만 main 에 바로 올릴 수 있어요. 초대받지 않았으면 GitHub 가 ' +
+      'fork 와 pull request 를 만들어요 (저장소 주인이 합쳐야 보여요). 다른 사람 폴더에 올리면 검사에서 실패해요.'], 'small'));
+    body.appendChild(para(['터미널에서 push 가 되면 ', code('--out .'), ' 대신 ', code('--push'), ' 한 줄로 끝나요. ',
+      '내 제출 숨기기·삭제는 표의 「숨기기」「삭제」 링크, 또는 ', code('--hide <run_id> --push'), ' / ',
+      code('--delete <run_id> --push'), '.'], 'small'));
+    var folder = extLink('내 폴더 보기', ghUrl('tree', 'submissions/' + login));
+    var last = para(['숨긴 제출은 화면에 안 보여요. 다시 보이게 하려면 ', folder, ' 에서 파일을 고치거나 ',
+      code('--unhide <run_id> --push'), '.'], 'small');
+    body.appendChild(last);
+  }
+  function showHide(r) {
+    openModal('숨기기: ' + r.run_id, [
+      para(['GitHub 편집 페이지가 열려요. 첫 줄 ', code('{'), ' 바로 아래에 이 줄을 넣고 「Commit changes」를 눌러요:']),
+      el('pre', null, '  "visibility": "hidden",'),
+      para(['이미 ', code('"visibility": "public"'), ' 줄이 있으면 public 을 hidden 으로 바꿔요. 다른 줄은 고치지 않아요.']),
+      para(['파일은 저장소에 남고, 몇 분 뒤 리더보드 · 전체 기록 · results.csv 에서 빠져요. 다시 보이게 하려면 그 줄을 지우거나 ',
+        code('python scripts/submit_result.py --github ' + r.member + ' --unhide ' + r.run_id + ' --push'), '.'], 'small')
+    ], [goButton('GitHub 편집 페이지 열기', ghUrl('edit', r.file), 'hide-link')]);
+  }
+  function showDelete(r) {
+    openModal('삭제: ' + r.run_id, [
+      para(['GitHub 삭제 페이지가 열려요. 「Commit changes」를 누르면 ', code(r.file), ' 가 지워져요.']),
+      para(['git 기록에는 남아요. 지우지 않고 화면에서만 빼려면 「숨기기」를 써요. 터미널에서는 ',
+        code('python scripts/submit_result.py --github ' + r.member + ' --delete ' + r.run_id + ' --push'), '.'], 'small')
+    ], [goButton('GitHub 삭제 페이지 열기', ghUrl('delete', r.file), 'del-link')]);
+  }
+  function startSubmit() { if (state.login) showGuide(); else askLogin(showGuide); }
+  function redrawActions() { if (state.data) { draw(); renderArchive(); } }
 
   function draw() {
     var groups = groupsPresent();
@@ -611,6 +793,7 @@ td.nc { color: var(--err-fg); cursor: help; }
     if (!d || typeof d !== 'object' || d.schema !== SCHEMA) throw new Error('데이터 형식이 달라요 (schema ' + (d && d.schema) + ')');
     state.data = d;
     state.who = {};
+    renderMe();
     renderHeader(d);
     renderFoot(d);
     draw();
@@ -629,6 +812,10 @@ td.nc { color: var(--err-fg); cursor: help; }
     if (ev && ev.target && ev.target.tagName === 'IMG') return;   // 프로필 사진 실패는 오류가 아니다
     document.documentElement.setAttribute('data-js-error', String(ev.message || 'error'));
   });
+  state.login = getLogin();
+  renderMe();
+  $('submit-btn').addEventListener('click', startSubmit);
+  $('modal').addEventListener('click', function (ev) { if (ev.target === $('modal')) closeModal(); });   // 바깥 클릭
   if (!window.fetch) { fail('이 브라우저는 fetch 를 지원하지 않아요'); return; }
   fetch('data/leaderboard.json?t=' + Date.now(), { cache: 'no-store' })
     .then(function (res) { if (!res.ok) throw new Error('data/leaderboard.json HTTP ' + res.status); return res.json(); })

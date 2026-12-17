@@ -1,9 +1,12 @@
 # 제출 검사 + 웹 리더보드 배포.
 # 1) 바뀐 submissions/ 파일이 모두 push 한 사람(github.actor)의 폴더 안인지 본다. 저장소 주인은 예외.
-# 2) 모든 submissions/<GitHub 아이디>/<run_id>.json 을 검사한다 (형식, 값의 범위, 비교 가능 조건, 폴더 = github).
+#    data/ 는 봇 것이다: 사람이 바꾼 push 는 실패한다 (주인은 경고만).
+# 2) 모든 submissions/<GitHub 아이디>/<run_id>.json 을 검사한다 (형식, 값의 범위, 비교 가능 조건, 폴더 = github, visibility).
 # 3) kit_manifest.json 과 보호된 파일이 맞는지 본다.
-# 4) data/leaderboard.json, data/results.csv 를 만들어 site/index.html 과 함께 GitHub Pages 로 배포한다.
-# 봇은 아무것도 커밋하지 않는다 (만든 파일은 Pages 아티팩트에만 들어간다). pull request 는 검사만 한다.
+# 4) data/leaderboard.json, data/results.csv 를 만든다 ("visibility": "hidden" 인 제출은 뺀다).
+#    main 에 push 된 경우: 두 파일이 바뀌었으면 github-actions[bot] 이 main 에 커밋한다 ("[skip ci]", 다시 돌지 않는다).
+#    main 이 그 사이에 움직였으면 rebase 해서 다시 push 한다 (최대 3번).
+# 5) site/index.html + data/ + 공개 제출 파일을 GitHub Pages 로 배포한다. pull request 는 검사만 한다.
 name: leaderboard
 
 on:
@@ -25,10 +28,12 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write              # data/ 커밋 (main push 때만 쓴다)
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0           # push 전후 비교 (git diff) 에 필요
+          fetch-depth: 0           # push 전후 비교 (git diff) 와 rebase 에 필요
 
       - name: 자기 폴더만 바꿨는지 검사
         env:
@@ -51,10 +56,32 @@ jobs:
 
       - name: 웹 리더보드 만들기
         run: |
-          mkdir -p _site
+          python3 scripts/submissions.py build --out data --public_copy _site/submissions
+          mkdir -p _site/data
           cp site/index.html _site/index.html
-          cp -r submissions _site/submissions
-          python3 scripts/submissions.py build --out _site/data
+          cp data/leaderboard.json data/results.csv _site/data/
+
+      - name: data/ 를 main 에 저장 (바뀌었을 때만)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git add -- data/leaderboard.json data/results.csv
+          if git diff --cached --quiet -- data/; then
+            echo "data/ 변경 없음: 커밋하지 않는다"
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "data: 리더보드 갱신 [skip ci]" -- data/leaderboard.json data/results.csv
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "data/ 커밋을 올렸다 (시도 $attempt)"
+              exit 0
+            fi
+            echo "main 이 움직였다: rebase 후 다시 시도 ($attempt/3)"
+            git fetch -q origin main || true
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              rebase -q origin/main || { git rebase --abort; echo "rebase 충돌: data/ 커밋을 건너뛴다 (다음 실행이 다시 만든다)"; exit 0; }
+          done
+          echo "::warning::data/ 커밋을 3번 시도했지만 올리지 못했다. 다음 push 의 실행이 다시 만든다"
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

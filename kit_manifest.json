@@ -1,7 +1,7 @@
 {
  "kit_version": "1.2",
  "kit_name": "nist_bench_kit_v1",
- "created_utc": "2026-12-17T00:34:29.737549+00:00",
+ "created_utc": "2026-12-17T01:08:36.313272+00:00",
  "note": "Integrity reference for scripts/kit_integrity.py. Do not edit or regenerate in a teammate copy.",
  "protected_patterns": [
   "nist_attacks.py",
@@ -37,7 +37,7 @@
  },
  "files": {
   "ATTACK_SPEC.md": "0f18b7ab0ec157ec2f92db33c7b7dee8ccc39c7e2c9861e4bfbe4d34a0bc19db",
-  "configs/data_source.json": "4c90f01a096d592da051c2380f3bf883f18dbe3ae58431d40728e83e64d0d26a",
+  "configs/data_source.json": "5ccd2dae2efc8401d0e68a948e499b6cc1aee29f1a69688ed4a1d0194f675883",
   "configs/pipeline_config.yaml": "77e6d04d3a6df46fc60c854658bcd742b8c39f8996b9ef13e6fb3cc6b839925c",
   "configs/submission_validator.py": "8e870e9c4aa2d825698b303125918a05408ed726108f54ac0d725a88df80ed67",
   "configs/xml_parser.py": "7d511c1a06036db77ac74613cb09e2a678face484bf80b34164b7595293462b6",
@@ -60,8 +60,8 @@
   "scripts/run_bench.py": "3f4332e6a62039f91ae7024832310477bc32526517ed7f9971ad89fc502bb6df",
   "scripts/score.py": "a91159a5b0a18dc06c1b707ad984fa0757627b99eb8e2bb3ea5a1d59ec4c05c9",
   "scripts/self_check.py": "27cd305d4d8411fa48107725d42651427f6f424f860b54f1d2a6694b5d18af55",
-  "scripts/submissions.py": "fada42fda4d5a908dc83018e4d21dc8fc83a02589d6001e8f3f8606c80bfcad0",
-  "scripts/submit_result.py": "621077ae7ff71905b912f053211f565c6ef09e15ffec62a83e0297b7693adf03",
+  "scripts/submissions.py": "9c81d00848fd70a0d708e7e3462447092008b39c90f930d5fc6ef02fb5dc1ef5",
+  "scripts/submit_result.py": "340709b76df7e2d66bef3f484f80071d503a0fc372fa19a50fbe155c8f240d53",
   "val/Camera_Capture/001.png": "ab5cf6a1cac2d1c2d0792dbd274fd2e53e42118ab6537771a825fd87aa28a60c",
   "val/Camera_Capture/002.png": "4ad6f3ca8bf740192042978121f05ec493ddbe5a3da5584eaf0d9699c25ee431",
   "val/Camera_Capture/003.png": "4b0148a9a1ff877ad9f76e65736a50cc36e10822b5d8ccd2abb2988ff4e1782b",

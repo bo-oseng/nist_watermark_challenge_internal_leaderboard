@@ -1,0 +1,2 @@
+github,run_id,method,payloads,mode,comparable,tpr,fpr,auc,tau,mean_ber,ber_64,ber_256,exact_64,exact_256,psnr,ssim,lpips,r_lpips,tpr_A,tpr_B,tpr_C,tpr_D,tpr_E,tpr_F,tpr_G,tpr_H,n_images,kit_version,submitted_utc,file
+bo-oseng,c3_lpips_sp_all_256_a5000x4,"DualBranchSeal c3 (dino learned, lpips, shiftpad)",256,all,true,0.995205,0.00948507,0.999034,0.0707326,0.00652782,,0.00652782,,0.7123,44.9223,0.99324,0.00317246,0.000897538,1,1,0.986167,0.999848,1,0.999375,1,0.97625,200,bench,2026-12-17T00:34:36+00:00,submissions/bo-oseng/c3_lpips_sp_all_256_a5000x4.json

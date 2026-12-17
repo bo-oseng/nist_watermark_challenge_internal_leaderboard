@@ -1,6 +1,6 @@
 {
- "_comment": "Where scripts/download_data.py gets the train/val images. repo_id = a Hugging Face dataset repo with the folders train/ and val/ (same layout as this kit). The kit maintainer fills repo_id after the upload (scripts/prepare_hf_upload.md).",
- "repo_id": "PLACEHOLDER/nist-bench-kit-images",
+ "_comment": "Where scripts/download_data.py gets the train/val images. repo_id = a Hugging Face dataset repo with the folders train/ and val/ (same layout as this kit). Public dataset (no login needed). How it was uploaded: scripts/prepare_hf_upload.md.",
+ "repo_id": "ses7720/nist_watermark_internal_bench_data",
  "repo_type": "dataset",
  "revision": "main"
 }
