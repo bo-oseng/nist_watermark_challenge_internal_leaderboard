@@ -31,9 +31,14 @@ git config --global user.email "<아이디>@users.noreply.github.com"
 ```bash
 git clone https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard.git
 cd nist_watermark_challenge_internal_leaderboard
+# 권장 버전 (기준 서버와 같은 버전). 다른 버전도 되고, 평가 때 경고만 뜬다.
 pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
 ```
+
+- RTX 50 시리즈(5070 Ti, 5090 등)는 cu128 빌드가 필요하다: `--index-url https://download.pytorch.org/whl/cu128`.
+- 이미 torch 가 깔린 환경을 그대로 쓰려면 torch 줄을 빼고 설치한다:
+  `grep -v '^torch' requirements.txt > /tmp/req.txt && pip install -r /tmp/req.txt`
 
 ## 3. 이미지 받기 (clone 폴더에서)
 
@@ -111,7 +116,18 @@ python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 
 
 - commit + push 까지 한다. 1~2분 뒤 리더보드에 반영된다.
 - `--method` 를 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
-- 숨기기 / 다시 보이기 / 삭제: `--hide <run_id>`, `--unhide <run_id>`, `--delete <run_id>`.
+
+### 숨기기 / 다시 보이기 / 삭제
+
+`<run_id>` 는 `submissions/<내 아이디>/` 안의 파일 이름 (`.json` 뺀 것, 보통 `--tag` 이름).
+
+```bash
+python scripts/submit_result.py --hide my_model_v1     # 리더보드에서 숨김 (파일은 남음)
+python scripts/submit_result.py --unhide my_model_v1   # 다시 보이기
+python scripts/submit_result.py --delete my_model_v1   # 파일 삭제 (git 기록에는 남음)
+```
+
+셋 다 commit + push 까지 한다. 자기 제출만 바꿀 수 있다.
 
 ## 7. 규칙
 
