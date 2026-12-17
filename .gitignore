@@ -9,6 +9,7 @@
 # 실행 결과 (제출은 submissions/<GitHub 아이디>/<run_id>.json 만 올린다)
 /runs/
 /_site/
+/_local/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/

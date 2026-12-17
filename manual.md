@@ -65,27 +65,47 @@ python scripts/self_check.py                    # FAIL 줄이 없으면 된다
 
 ## 4. 평가
 
-어댑터 작성: `디코더_작성_가이드.md`, 템플릿 `scripts/adapters/`.
+### 4-1. 어댑터 만들기
+
+어댑터 = 내 모델을 벤치에 연결하는 파이썬 파일 하나. 워터마크를 넣는 함수와 읽는 함수를 채운다.
+템플릿: `scripts/adapters/`, 작성법: `디코더_작성_가이드.md`.
+
+### 4-2. 평가 돌리기
+
+`--tag` 에 적은 이름으로 `runs/<tag>/` 결과 폴더가 생긴다.
 
 ```bash
-# 빠른 확인 (3장, 공격 10개, 비교 불가로 표시됨)
+# 빠른 확인 (3장, 공격 10개. 리더보드 비교 대상 아님)
 python scripts/run_bench.py --tag my_try \
   --adapter ~/my_adapter.py:MyAdapter --adapter_kwargs '{"ckpt": "/path/to/ckpt.pth"}' \
   --payload_lengths 256 --limit_imgs 3 --limit_settings 10 \
   --gpus auto --max_gpus 1 --workers auto
 
-# 본 평가 (200장 x 0/64/256)
+# 본 평가 (이미지 200장 x 공격 180종 x 0/64/256비트)
 python scripts/run_bench.py --tag my_model_v1 --mode main \
   --adapter ~/my_adapter.py:MyAdapter --adapter_kwargs '{"ckpt": "/path/to/ckpt.pth"}' \
   --gpus auto --workers auto
 ```
 
-결과: `runs/<tag>/report.md`, `runs/<tag>/summary.json`.
+결과: `runs/my_model_v1/report.md`, `runs/my_model_v1/summary.json`.
 
-## 5. 제출
+## 5. 로컬에서 미리 보기 (올리기 전, 나만 보기)
 
 ```bash
-python scripts/submit_result.py --run_dir runs/my_model_v1 --dry_run   # 내용 확인
+python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름" --no_push   # 제출 파일만 만든다
+python scripts/submissions.py build --out _local/data
+cp site/index.html _local/
+cd _local && python -m http.server 8000
+```
+
+브라우저에서 http://localhost:8000 을 연다. 팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. push 전이라 다른 사람에게는 안 보인다.
+
+- 올리기: 6번 명령 (`--no_push` 없이 다시 실행).
+- 안 올리기: `submissions/<내 아이디>/` 에 생긴 json 파일을 지운다.
+
+## 6. 제출
+
+```bash
 python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름"
 ```
 
@@ -93,7 +113,7 @@ python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 
 - `--method` 를 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
 - 숨기기 / 다시 보이기 / 삭제: `--hide <run_id>`, `--unhide <run_id>`, `--delete <run_id>`.
 
-## 6. 규칙
+## 7. 규칙
 
 - `nist_attacks.py`, `scripts/`, `configs/` 등 보호된 파일을 고치면 결과가 "비교 불가"가 된다.
 - 순위는 비트 조합(0/64/256, 256 등)이 같은 결과끼리만 비교한다.
