@@ -54,21 +54,18 @@ tar -xf nist_bench_images.tar                   # train/, val/ 이 생긴다
 ### B. Hugging Face
 
 ```bash
-pip install -U huggingface_hub
-hf download ses7720/nist_watermark_internal_bench_data --repo-type dataset \
-  --include "train/**" "val/**" --local-dir .
+./nist.sh data            # Hugging Face 에서 받고 MD5 확인 + 환경 확인
 ```
 
-val 200장만 필요하면 `--include "val/**"`.
-
-### 확인
+### 확인 (A 로 받았을 때)
 
 ```bash
-python scripts/download_data.py --verify_only   # 파일마다 MD5 확인
-python scripts/self_check.py                    # FAIL 줄이 없으면 된다
+./nist.sh check           # FAIL 줄이 없으면 된다
 ```
 
 ## 4. 평가
+
+`nist.sh` 하나로 평가부터 올리기까지 한다. 다른 파이썬을 쓰려면 앞에 `PYTHON=/path/to/python` 을 붙인다.
 
 ### 4-1. 어댑터 만들기
 
@@ -77,52 +74,41 @@ python scripts/self_check.py                    # FAIL 줄이 없으면 된다
 
 ### 4-2. 평가 돌리기
 
-`--tag` 에 적은 이름으로 `runs/<tag>/` 결과 폴더가 생긴다.
-
 ```bash
-# 빠른 확인 (3장, 공격 10개. 리더보드 비교 대상 아님)
-python scripts/run_bench.py --tag my_try \
-  --adapter ~/my_adapter.py:MyAdapter --adapter_kwargs '{"ckpt": "/path/to/ckpt.pth"}' \
-  --payload_lengths 256 --limit_imgs 3 --limit_settings 10 \
-  --gpus auto --max_gpus 1 --workers auto
-
-# 본 평가 (이미지 200장 x 공격 180종 x 0/64/256비트)
-python scripts/run_bench.py --tag my_model_v1 --mode main \
-  --adapter ~/my_adapter.py:MyAdapter --adapter_kwargs '{"ckpt": "/path/to/ckpt.pth"}' \
-  --gpus auto --workers auto
+./nist.sh quick ~/my_adapter.py:MyAdapter /path/to/ckpt.pth              # 빠른 확인 (3장, 공격 10개. 비교 대상 아님)
+./nist.sh eval my_model_v1 ~/my_adapter.py:MyAdapter /path/to/ckpt.pth   # 본 평가 (200장 x 공격 180종 x 0/64/256비트)
 ```
 
-결과: `runs/my_model_v1/report.md`, `runs/my_model_v1/summary.json`.
+- 결과: `runs/my_model_v1/` (`report.md`, `summary.json`).
+- 체크포인트 대신 어댑터 인자를 JSON 으로 줄 수도 있다: `'{"ckpt": "...", "device": "cuda"}'`.
 
 ## 5. 제출 1단계: 로컬 미리 보기 (나만 보기)
 
 ```bash
-python scripts/preview_result.py --run_dir runs/my_model_v1 --method "내 방법 이름"
+./nist.sh preview my_model_v1 "내 방법 이름"
 ```
 
-제출 파일(`submissions/<내 아이디>/my_model_v1.json`)을 만들고 미리 보기 서버를 띄운다. 브라우저에서 http://localhost:8000 을 연다 (끝내기: Ctrl+C).
+제출 파일(`submissions/<내 아이디>/my_model_v1.json`)을 만들고 http://localhost:8000 에 띄운다 (끝내기: Ctrl+C).
 팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. 올리지 않았으니 다른 사람에게는 안 보인다.
 
-- 다시 실행하면 파일을 새 내용으로 바꾼다 (`--method` 를 바꿔도 된다).
-- `--method` 를 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
+- 다시 실행하면 새 내용으로 바뀐다 (방법 이름을 바꿔도 된다).
+- 방법 이름을 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
 - 안 올리기: `submissions/<내 아이디>/` 에 생긴 json 파일을 지운다.
 
 ## 6. 제출 2단계: 올리기
 
 ```bash
-python scripts/upload_result.py my_model_v1
+./nist.sh upload my_model_v1
 ```
 
 - 1단계에서 만든 파일을 commit + push 한다. 1~2분 뒤 리더보드에 반영된다.
 
 ### 숨기기 / 다시 보이기 / 삭제
 
-`<run_id>` 는 `submissions/<내 아이디>/` 안의 파일 이름 (`.json` 뺀 것, 보통 `--tag` 이름).
-
 ```bash
-python scripts/upload_result.py --hide my_model_v1     # 리더보드에서 숨김 (파일은 남음)
-python scripts/upload_result.py --unhide my_model_v1   # 다시 보이기
-python scripts/upload_result.py --delete my_model_v1   # 파일 삭제 (git 기록에는 남음)
+./nist.sh hide my_model_v1      # 리더보드에서 숨김 (파일은 남음)
+./nist.sh unhide my_model_v1    # 다시 보이기
+./nist.sh delete my_model_v1    # 파일 삭제 (git 기록에는 남음)
 ```
 
 셋 다 commit + push 까지 한다. 자기 제출만 바꿀 수 있다.
@@ -132,3 +118,4 @@ python scripts/upload_result.py --delete my_model_v1   # 파일 삭제 (git 기�
 - `nist_attacks.py`, `scripts/`, `configs/` 등 보호된 파일을 고치면 결과가 "비교 불가"가 된다.
 - 순위는 비트 조합(0/64/256, 256 등)이 같은 결과끼리만 비교한다.
 - 기준선: PixelSeal 원본, DualBranchSeal 원본 (ICIP 2026 제출).
+- 세부 옵션은 `python scripts/<이름>.py --help` (`run_bench`, `preview_result`, `upload_result`).

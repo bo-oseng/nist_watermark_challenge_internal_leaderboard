@@ -34,20 +34,16 @@ cd nist_watermark_challenge_internal_leaderboard
 pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
 
-# 2. 이미지 (train 1,600장 + val 200장): 위 Google Drive 의 nist_bench_images.tar 를 이 폴더에 받는다
-tar -xf nist_bench_images.tar
-python scripts/download_data.py --verify_only     # 받은 파일마다 MD5 확인
-python scripts/self_check.py                      # FAIL 줄이 없으면 된다
+# 2. 이미지 (train 1,600장 + val 200장)
+./nist.sh data                    # Hugging Face 에서 받기 + 확인 (또는 Google Drive tar 를 풀고 ./nist.sh check)
 
-# 3. 임베딩 + 공격 + 채점 (내 어댑터 파일 하나. 템플릿: scripts/adapters/)
-python scripts/run_bench.py --tag my_model_256 \
-  --adapter scripts/adapters/my_adapter.py:MyEmbedder --adapter_kwargs '{"ckpt": "/path/to/ckpt.pth"}' \
-  --payload_lengths 256 --mode all --gpus auto --workers auto
-# 결과: runs/my_model_256/report.md, summary.json
+# 3. 평가 (내 어댑터 파일 하나. 템플릿: scripts/adapters/)
+./nist.sh quick ~/my_adapter.py:MyAdapter /path/to/ckpt.pth              # 빠른 확인
+./nist.sh eval my_model_v1 ~/my_adapter.py:MyAdapter /path/to/ckpt.pth   # 본 평가 → runs/my_model_v1/
 
-# 4. 제출 (GitHub 아이디는 gh 로그인 또는 git config github.user 에서 찾는다)
-python scripts/preview_result.py --run_dir runs/my_model_256   # 1단계: 파일 쓰기 + 로컬 미리 보기 (http://localhost:8000)
-python scripts/upload_result.py my_model_256                   # 2단계: 올리기 (commit + push)
+# 4. 제출
+./nist.sh preview my_model_v1 "내 방법 이름"   # 1단계: 로컬 미리 보기 (http://localhost:8000)
+./nist.sh upload my_model_v1                   # 2단계: 올리기 (commit + push)
 ```
 
 모델 없이 먼저 파이프라인만 확인하려면 `사용법.md` 2.5절의 dummy 실행을 한다.
