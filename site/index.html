@@ -11,8 +11,9 @@
   전체 기록 = leaderboard.json 의 archive (비교 불가 제출 포함). 각 줄의 "파일" = GitHub 의 원본 JSON (blob 보기).
   "visibility": "hidden" 인 제출은 build 가 이미 뺀다. 이 화면도 한 번 더 거른다.
   제출자 = GitHub 아이디: 프로필 사진은 github.com/<아이디>.png (못 받으면 색 동그라미에 첫 글자).
-  탭 세 개: #leaderboard (시상대, 표, 전체 기록) / #attacks (공격 그룹별 TPR 표, 그룹 TPR 로 정렬) /
-  #analysis (runs[].analysis: 길이별 지표, 가장 약한 main 설정, 이미지 종류별 화질. 순위 없음, 열 이름으로 정렬). 주소의 # 로 바로 연다.
+  탭 네 개: #leaderboard (시상대, 표, 전체 기록) / #attacks (공격 그룹별 TPR 표, 그룹 TPR 로 정렬) /
+  #analysis (runs[].analysis: 길이별 지표, 가장 약한 main 설정, 이미지 종류별 화질) / #metrics (runs[].extra_metrics: 완전 복원 64·256).
+  뒤의 두 탭은 순위 없음, 열 이름으로 정렬. 주소의 # 로 바로 연다.
   "baseline": true 인 제출 = 기준선: 순위에는 그대로 들어가고 「기준선」 배지가 붙는다. 시상대(1~3위 카드)에서는 빠진다.
   외부 라이브러리 없음. 데이터의 글자는 모두 textContent 로 넣는다 (HTML 로 해석하지 않는다).
 -->
@@ -146,20 +147,19 @@ td.act a { font-size: 12px; }
 .foot { font-size: 11.5px; color: var(--muted); }
 .foot p { margin: 2px 0; }
 .row[hidden] { display: none; }
-.ana th.grp { text-align: center; color: var(--fg); }
-.ana th.gs, .ana td.gs { border-left: 1px solid var(--border); }
-.ana th.first, .ana td.first { position: sticky; left: 0; z-index: 1; background-color: var(--card); }
-.ana td.first { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-.ana th.sel { color: var(--fg); background-color: var(--sel-head); }
+.xt th.grp { text-align: center; color: var(--fg); }
+.xt th.gs, .xt td.gs { border-left: 1px solid var(--border); }
+.xt th.first, .xt td.first { position: sticky; left: 0; z-index: 1; background-color: var(--card); }
+.xt td.first { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) {
-  .ana td.first { max-width: 150px; }
+  .xt td.first { max-width: 150px; }
   .wrap { padding: 14px 16px 24px; }
   .box { padding: 12px; }
   .row { flex-direction: column; gap: 4px; }
   .lab { width: auto; padding-top: 0; }
   th, td { padding: 6px 6px; }
   .pod .v { font-size: 20px; }
-  .tabs a { flex: 1; text-align: center; padding: 8px 6px; }
+  .tabs a { flex: 1; text-align: center; padding: 8px 2px; font-size: 13px; min-width: 0; white-space: nowrap; }
   .top .acts { width: 100%; justify-content: flex-start; }
 }
 </style>
@@ -180,6 +180,7 @@ td.act a { font-size: 12px; }
     <a role="tab" id="tab-leaderboard" href="#leaderboard" aria-controls="panel-leaderboard" aria-selected="true">리더보드</a>
     <a role="tab" id="tab-attacks" href="#attacks" aria-controls="panel-attacks" aria-selected="false">공격 그룹별</a>
     <a role="tab" id="tab-analysis" href="#analysis" aria-controls="panel-analysis" aria-selected="false">추가분석</a>
+    <a role="tab" id="tab-metrics" href="#metrics" aria-controls="panel-metrics" aria-selected="false">추가지표</a>
   </nav>
 
   <div class="box ctl" aria-label="보기 설정">
@@ -218,6 +219,13 @@ td.act a { font-size: 12px; }
     </div>
   </section>
 
+  <section class="panel" id="panel-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden>
+    <div class="box">
+      <h2><span id="xm-ttl">추가지표</span></h2>
+      <div class="scroll" id="xm"></div>
+    </div>
+  </section>
+
   <div class="foot" id="foot"></div>
 </div>
 
@@ -231,8 +239,9 @@ td.act a { font-size: 12px; }
   var HEAT_LO = 0.90, HEAT_HI = 0.99;    // 빨강 ≤90%, 초록 ≥99%
   var GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
   var PAYLOAD_ORDER = ['0/64/256', '0/64', '0/256', '64/256', '0', '64', '256'];
-  var TABS = ['leaderboard', 'attacks', 'analysis'];
-  var state = { data: null, grp: null, met: 'tpr', hmet: 'tpr', tab: 'leaderboard', who: {}, asort: null, aasc: false };
+  var TABS = ['leaderboard', 'attacks', 'analysis', 'metrics'];
+  var state = { data: null, grp: null, met: 'tpr', hmet: 'tpr', tab: 'leaderboard', who: {},
+    colSort: { analysis: { k: null, asc: false }, metrics: { k: null, asc: false } } };
   var FILE_RE = /^submissions\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json$/;
   var REPO_DEFAULT = 'bo-oseng/nist_watermark_challenge_internal_leaderboard';
   var REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
@@ -414,7 +423,7 @@ td.act a { font-size: 12px; }
       g.appendChild(chip(payloadLabel(p), p === state.grp, function () { state.grp = p; }));
     });
 
-    $('row-met').hidden = state.tab === 'analysis';   // 추가분석: 정렬은 열 이름으로만
+    $('row-met').hidden = !!COLTABS[state.tab];   // 추가분석·추가지표: 정렬은 열 이름으로만
     var mt = $('met'); clear(mt);
     var heatTab = state.tab === 'attacks';
     var avail = metricsAvailable(groupRuns()).filter(function (m) {
@@ -604,26 +613,27 @@ td.act a { font-size: 12px; }
     box.appendChild(table);
   }
 
-  // ---------------------------------------------------------------- 추가분석 (#analysis): runs[].analysis, 순위 없음
-  // 기본 순서 = 최근 제출 순. 열 이름을 누르면 그 값으로 정렬 (처음엔 좋은 쪽부터, 다시 누르면 반대). 값 없는 제출은 맨 아래.
+  // ---------------------------------------------------------------- 추가분석 (#analysis) / 추가지표 (#metrics): 순위 없음
+  // runs[].analysis, runs[].extra_metrics. 기본 순서 = 최근 제출 순. 열 이름을 누르면 그 값으로 정렬 (처음엔 좋은 쪽부터,
+  // 다시 누르면 반대). 값 없는 제출은 맨 아래. 고른 비트 조합에 없는 길이의 열은 뺀다.
   var A_LENS = ['0', '64', '256'];
   var A_LEN = [['tpr', 'TPR', true, function (v) { return pct(v); }], ['fpr', 'FPR', false, function (v) { return pct(v); }],
     ['auc', 'AUC', true, function (v) { return fix(v, 4); }], ['brier', 'Brier', false, function (v) { return fix(v, 4); }]];
   var A_FID = [['psnr', 'PSNR', true, 2], ['ssim', 'SSIM', true, 4], ['lpips', 'LPIPS', false, 5], ['r_lpips', 'R-LPIPS', false, 5]];
   var A_TYPES = [['Camera_Capture', 'Camera'], ['Synthetic', 'Synthetic']];
-  function aget(r, path) {
-    var v = r && r.analysis;
+  function dig(v, path) {
     for (var i = 0; i < path.length; i++) { if (!v || typeof v !== 'object') return null; v = v[path[i]]; }
     return v == null ? null : v;
   }
-  function anum(r, path) { var v = aget(r, path); return isNum(v) ? v : null; }
+  function anum(r, path) { var v = dig(r && r.analysis, path); return isNum(v) ? v : null; }
   function worstText(r) {
-    var w = aget(r, ['worst']);
+    var w = dig(r && r.analysis, ['worst']);
     if (!w || typeof w !== 'object') return null;
     return [w.attack, w.name, w.level].filter(function (s) { return typeof s === 'string' && s; }).join(' ') || null;
   }
-  function analysisGroups() {         // 고른 비트 조합에 있는 길이만
-    var lens = String(state.grp || '').split('/'), out = [];
+  function lensOf() { return String(state.grp || '').split('/'); }
+  function analysisGroups() {
+    var lens = lensOf(), out = [];
     A_LENS.forEach(function (L) {
       if (lens.indexOf(L) < 0) return;
       out.push({ t: L + ' bit', cols: A_LEN.map(function (c) {
@@ -646,18 +656,31 @@ td.act a { font-size: 12px; }
     });
     return out;
   }
-  function renderAnalysis() {
-    var box = $('ana'); clear(box);
+  function metricsGroups() {
+    var lens = lensOf();
+    var cols = ['64', '256'].filter(function (L) { return lens.indexOf(L) >= 0; }).map(function (L) {
+      return { k: 'exact_' + L, t: L + ' bit', full: '완전 복원 ' + L + ' bit', hi: true, f: function (v) { return pct(v); },
+        get: function (r) { var v = dig(r && r.extra_metrics, ['exact_' + L]); return isNum(v) ? v : null; } };
+    });
+    return cols.length ? [{ t: '완전 복원', cols: cols }] : [];
+  }
+  var COLTABS = {
+    analysis: { box: 'ana', ttl: 'ana-ttl', name: '추가분석', groups: analysisGroups },
+    metrics: { box: 'xm', ttl: 'xm-ttl', name: '추가지표', groups: metricsGroups }
+  };
+  function renderColTable(tab) {
+    var cfg = COLTABS[tab], st = state.colSort[tab];
+    var box = $(cfg.box); clear(box);
     var on = filterOn();
     var list = groupRuns().filter(function (r) { return !on || state.who[key(r.member)]; });
-    var groups = analysisGroups(), cols = [], sc = null;
+    var groups = cfg.groups(), cols = [], sc = null;
     groups.forEach(function (g) { g.cols.forEach(function (c, i) { c.gs = i === 0; cols.push(c); }); });
-    cols.forEach(function (c) { if (c.k === state.asort && !c.text) sc = c; });
-    if (!sc) state.asort = null;
-    var t = '추가분석 · ' + list.length + '개';
+    cols.forEach(function (c) { if (c.k === st.k && !c.text) sc = c; });
+    if (!sc) st.k = null;
+    var t = cfg.name + ' · ' + list.length + '개';
     if (state.grp) t += ' · ' + state.grp + ' 비트';
     if (on) t += ' · 필터: ' + chosen().join(', ');
-    $('ana-ttl').textContent = t;
+    $(cfg.ttl).textContent = t;
     if (!groupRuns().length) { box.appendChild(el('div', 'empty', '이 비트 조합에는 아직 비교 가능한 제출이 없어요.')); return; }
     if (!list.length) { box.appendChild(el('div', 'empty', '고른 제출자의 제출이 이 비트 조합에는 없어요. "필터 해제"를 누르면 모두 보여요.')); return; }
     list.sort(function (a, b) {
@@ -665,12 +688,12 @@ td.act a { font-size: 12px; }
         var x = sc.get(a), y = sc.get(b);
         if (x == null && y != null) return 1;
         if (y == null && x != null) return -1;
-        if (x != null && y != null && x !== y) return state.aasc ? x - y : y - x;
+        if (x != null && y != null && x !== y) return st.asc ? x - y : y - x;
       }
       return timeOf(b.submitted) - timeOf(a.submitted);
     });
     function cls(c) { return [c.gs ? 'gs' : '', c.text ? 'l' : '', c === sc ? 'sel' : ''].join(' ').trim() || null; }
-    var table = el('table', 'ana'), thead = el('thead'), h1 = el('tr'), h2 = el('tr');
+    var table = el('table', 'xt'), thead = el('thead'), h1 = el('tr'), h2 = el('tr');
     var f1 = el('th', 'l first', '제출자 · 방법'); f1.rowSpan = 2; h1.appendChild(f1);
     groups.forEach(function (g) {
       var th = el('th', 'grp gs', g.t); th.colSpan = g.cols.length; th.setAttribute('scope', 'colgroup'); h1.appendChild(th);
@@ -682,17 +705,19 @@ td.act a { font-size: 12px; }
       th.setAttribute('scope', 'col');
       th.title = c.full;
       if (c.text) { th.textContent = c.t; h2.appendChild(th); return; }
-      var b = el('button', null, c.t + (c === sc ? (state.aasc ? ' ↑' : ' ↓') : ''));
+      var b = el('button', null, c.t + (c === sc ? (st.asc ? ' ↑' : ' ↓') : ''));
       b.type = 'button';
       b.addEventListener('click', function () {
-        if (state.asort === c.k) state.aasc = !state.aasc; else { state.asort = c.k; state.aasc = !c.hi; }
+        if (st.k === c.k) st.asc = !st.asc; else { st.k = c.k; st.asc = !c.hi; }
         draw();
       });
       th.appendChild(b);
-      if (c === sc) th.setAttribute('aria-sort', state.aasc ? 'ascending' : 'descending');
+      if (c === sc) th.setAttribute('aria-sort', st.asc ? 'ascending' : 'descending');
       h2.appendChild(th);
     });
-    thead.appendChild(h1); thead.appendChild(h2); table.appendChild(thead);
+    thead.appendChild(h1);
+    if (cols.length) thead.appendChild(h2);
+    table.appendChild(thead);
     var tbody = el('tbody');
     list.forEach(function (r) {
       var tr = el('tr');
@@ -809,10 +834,6 @@ td.act a { font-size: 12px; }
     var csvLink = el('a', null, '표 내려받기 (results.csv)');
     csvLink.href = 'data/results.csv';
     p.appendChild(csvLink);
-    p.appendChild(document.createTextNode(' · '));
-    var anaLink = el('a', null, '추가분석 표 (analysis.csv)');
-    anaLink.href = 'data/analysis.csv';
-    p.appendChild(anaLink);
     f.appendChild(p);
   }
 
@@ -828,10 +849,11 @@ td.act a { font-size: 12px; }
     renderPodium(res);
     renderTable(res);
     renderHeat(ranked(state.hmet));
-    renderAnalysis();
+    renderColTable('analysis');
+    renderColTable('metrics');
   }
 
-  // ---------------------------------------------------------------- 탭 (#leaderboard / #attacks / #analysis)
+  // ---------------------------------------------------------------- 탭 (#leaderboard / #attacks / #analysis / #metrics)
   function applyTab() {
     var h = String(location.hash || '').replace(/^#/, '');
     state.tab = TABS.indexOf(h) >= 0 ? h : 'leaderboard';

@@ -12,7 +12,7 @@ Your job is to connect the user's own model to the kit. Do not change how the ki
 
 Read first: `README.md` (quick start), `사용법.md` (usage), `디코더_작성_가이드.md` (how to write a decoder), `참고서.md` (reference).
 
-Images are not in git. Get them with `python scripts/download_data.py --val_only` (val, needed to evaluate) or without `--val_only` (train too).
+Images are not in git. Get val (needed to evaluate) with `python scripts/download_data.py --val_only`. The Hugging Face dataset has no train/Synthetic, so full train comes from the repo owner as `nist_bench_images.tar`: run `tar -xf nist_bench_images.tar` in the clone root, then `python scripts/download_data.py --verify_only`.
 
 ## You MAY change
 

@@ -7,9 +7,12 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
 - 키트 버전 1.2 (공격 명세 `NIST_eval_v1`, 채점 `score_v2`). 쉬운 안내: [`사용법.md`](사용법.md). 세부 규칙: [`참고서.md`](참고서.md).
   디코더 쓰는 법: [`디코더_작성_가이드.md`](디코더_작성_가이드.md). AI 코딩 도구 규칙: [`AGENTS.md`](AGENTS.md).
 - 공개 저장소다. 제출 파일(점수, run_id, 방법 이름, GitHub 아이디)은 누구나 볼 수 있다.
-- **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/analysis.csv`](data/analysis.csv), [`data/leaderboard.json`](data/leaderboard.json).
+- **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/leaderboard.json`](data/leaderboard.json).
+  `results.csv` 하나에 모든 열이 있다: 공식 지표 열 다음에 추가 열 (완전 복원 64·256, 길이별 TPR·FPR·AUC·Brier, 최악 설정, 이미지 종류별 화질).
   GitHub Actions 봇이 push 마다 다시 만들어 커밋한다.
 - **이미지**: 공개 Hugging Face 데이터셋 [`ses7720/nist_watermark_internal_bench_data`](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data). `scripts/download_data.py` 가 받는다.
+  이 데이터셋에는 val 200장과 train/Camera_Capture 800장만 있다 (train/Synthetic 800장 없음). train 전체는 저장소 주인에게
+  `nist_bench_images.tar` 를 받아 clone 폴더 맨 위에서 `tar -xf nist_bench_images.tar` 로 풀고 `python scripts/download_data.py --verify_only` 로 확인한다.
 
 ## 빠른 시작
 
@@ -20,8 +23,8 @@ cd nist_watermark_challenge_internal_leaderboard
 pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
 
-# 2. 평가용 이미지 (val 200장, 약 580 MB). 학습용 train 까지 받으려면 --val_only 를 뺀다 (약 4.6 GB 더)
-#    공개 데이터셋이라 Hugging Face 로그인이 필요 없다. 받은 파일마다 MD5 를 확인한다
+# 2. 평가용 이미지 (val 200장, 약 580 MB). 공개 데이터셋이라 Hugging Face 로그인이 필요 없다. 받은 파일마다 MD5 를 확인한다
+#    학습용 train 1,600장: 저장소 주인의 nist_bench_images.tar 를 여기서 tar -xf 로 풀고 download_data.py --verify_only
 python scripts/download_data.py --val_only
 python scripts/self_check.py                      # FAIL 줄이 없으면 된다
 
@@ -41,7 +44,8 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
 ## 제출하는 법
 
 한 번 제출 = 파일 하나: `submissions/<내 GitHub 아이디>/<run_id>.json`. git 기록이 곧 제출 기록이다.
-push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
+순서: 실행 → `submit_result.py` → git push → GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
+제출은 git push 로만 한다 (웹 화면에서 올리는 기능은 없다).
 
 - **평가한 컴퓨터에서 push 가 될 때**: `submit_result.py ... --push` 한 줄이면 끝이다 (add, commit, pull --rebase, push).
 - **평가 서버에 GitHub 로그인이 없을 때**: `--push` 없이 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
@@ -94,18 +98,26 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 
 웹 리더보드의 기본 순서: TPR@1%FPR 높은 순 → AUC 높은 순 → 평균 BER 낮은 순. 종합 점수는 따로 없다.
 정렬 기준(TPR@1%FPR, FPR, AUC, Brier, BER, PSNR, SSIM, LPIPS, R-LPIPS, 공격 그룹별 TPR)과 제출자는 화면에서 고른다.
-화면 위쪽 탭: **리더보드** (`#leaderboard`: 시상대, 표, 「전체 기록」) / **공격 그룹별** (`#attacks`: A~H 그룹별 TPR 표, 그룹 TPR 로 정렬).
-주소 끝의 `#attacks` 로 그 탭을 바로 연다.
+화면 위쪽 탭 네 개:
+
+| 탭 | 내용 |
+|---|---|
+| **리더보드** (`#leaderboard`) | 시상대, 표, 「전체 기록」. NIST 공식 지표만 |
+| **공격 그룹별** (`#attacks`) | A~H 그룹별 TPR 표, 그룹 TPR 로 정렬 |
+| **추가분석** (`#analysis`) | 길이(0/64/256)별 TPR·FPR·AUC·Brier, 최악 설정(TPR 가장 낮은 main 설정)과 TPR<90% 설정 수, Camera_Capture/Synthetic 별 PSNR·SSIM·LPIPS·R-LPIPS. 순위 없음, 열 이름으로 정렬 |
+| **추가지표** (`#metrics`) | 완전 복원 64·256. 순위 없음, 열 이름으로 정렬 |
+
+네 탭 모두 비트 조합·제출자 필터가 같다. 주소 끝의 `#attacks`, `#analysis`, `#metrics` 로 그 탭을 바로 연다.
 
 ## 저장소 구성
 
 | 위치 | 내용 |
 |---|---|
 | `scripts/`, `nist_attacks.py`, `ATTACK_SPEC.md`, `inputs/`, `manifests/`, `configs/`, `weights/` | 평가 키트 (1.2) |
-| `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 `scripts/download_data.py` 로 받는다 |
+| `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 `scripts/download_data.py` 로 받는다 (train/Synthetic 은 `nist_bench_images.tar`) |
 | `submissions/<GitHub 아이디>/<run_id>.json` | 팀 제출 파일 |
 | `site/index.html` | 웹 리더보드 화면 |
-| `data/leaderboard.json`, `data/results.csv`, `data/analysis.csv` | 리더보드 데이터 (숨긴 제출 제외). 봇(github-actions)이 바뀔 때만 커밋한다 (`[skip ci]`). 사람은 고치지 않는다 |
+| `data/leaderboard.json`, `data/results.csv` | 리더보드 데이터 (숨긴 제출 제외). 봇(github-actions)이 바뀔 때만 커밋한다 (`[skip ci]`). 사람은 고치지 않는다 |
 | `.github/workflows/pages.yml` | push 마다 제출 검사 (`scripts/submissions.py`) + `data/` 커밋 + GitHub Pages 배포 |
 | `runs/` | 내 실행 결과 (git 에 올라가지 않는다) |
 
@@ -114,8 +126,9 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 1. **GitHub Pages 켜기**: Settings → Pages → Build and deployment → Source: **GitHub Actions**. 그다음 Actions 탭에서
    `leaderboard` 워크플로를 한 번 실행한다 (Run workflow). 첫 push 의 배포는 Pages 를 켜기 전이라 실패할 수 있다.
 2. **팀원 초대**: Settings → Collaborators → Add people (팀원의 GitHub 아이디). 초대받은 사람만 push 할 수 있다.
-3. **이미지 저장소**: 공개 데이터셋 `ses7720/nist_watermark_internal_bench_data` 에 train/, val/ 이 있다. `configs/data_source.json` 의 `repo_id` 가 그것을
-   가리킨다 (`scripts/prepare_hf_upload.md`). 이미지를 바꾸면 다시 올리고, 보호된 파일이 바뀌면 manifest 를 다시 만든다.
+3. **이미지 저장소**: 공개 데이터셋 `ses7720/nist_watermark_internal_bench_data` 에 val 200장과 train/Camera_Capture 800장이 있다
+   (train/Synthetic 800장은 아직 없다). `configs/data_source.json` 의 `repo_id` 가 그것을 가리킨다 (`scripts/prepare_hf_upload.md`).
+   train 전체는 `nist_bench_images.tar` 로 팀원에게 직접 준다. 이미지를 바꾸면 다시 올리고, 보호된 파일이 바뀌면 manifest 를 다시 만든다.
 4. 보호된 파일을 고칠 때마다 `make_kit_manifest.py` 를 다시 실행한다 (val 이미지가 있는 clone 에서). 안 하면 Actions 의 `check-kit` 이 실패한다.
 5. 잘못 올라온 제출은 주인이 고치거나 지운다 (주인은 모든 폴더를 바꿀 수 있다).
 6. `data/` 커밋은 Actions 의 `GITHUB_TOKEN` 으로 한다 (워크플로의 `contents: write`). main 에 branch protection 을 켜면 봇 push 가

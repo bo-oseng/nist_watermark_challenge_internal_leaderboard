@@ -1,7 +1,7 @@
 # (관리자) 키트 이미지를 Hugging Face 에 올리는 법
 
 팀원은 이 문서를 볼 필요가 없다. 팀원은 `python scripts/download_data.py --val_only` 만 실행한다
-(train 까지 받으려면 `--val_only` 를 뺀다).
+(train 전체는 저장소 주인의 `nist_bench_images.tar` 를 clone 맨 위에서 `tar -xf` 로 풀고 `--verify_only` 로 확인한다).
 
 ## 지금 상태
 
@@ -10,10 +10,14 @@
 - 저장소: [`ses7720/nist_watermark_internal_bench_data`](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data) (repo type: dataset, 공개)
 - 키트의 `configs/data_source.json` 의 `repo_id` 가 이 저장소를 가리킨다 (`revision` = `main`).
 - `scripts/download_data.py` 가 받은 이미지마다 `manifests/val_manifest.csv`, `manifests/train_manifest.csv` 의 MD5 와 비교한다.
+- 올라가 있는 것: val 200장, train/Camera_Capture 800장. **train/Synthetic 800장은 없다.**
+  그래서 `--val_only` 없이 실행하면 train/Synthetic 이 없다는 안내와 함께 종료 코드 1 로 끝난다.
+- train 전체는 `nist_bench_images.tar` (저장소 주인이 USB 로 준다) 로 받는다.
 
 ```bash
 python scripts/download_data.py --val_only     # val 200장 (약 580 MB), 평가에 필요한 것
-python scripts/download_data.py                # val + train 1,600장 (약 4.6 GB 더)
+tar -xf nist_bench_images.tar                  # clone 맨 위 폴더에서. train 1,600장 + val 200장
+python scripts/download_data.py --verify_only  # MD5 확인: val 200/200, train 1600/1600
 ```
 
 이미지(train 1,600장 약 4.6 GB, val 200장 약 580 MB)는 git 에 넣지 않는다. 데이터셋 저장소는 키트와 같은 구조다:

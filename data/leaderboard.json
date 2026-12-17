@@ -1,7 +1,7 @@
 {
  "ok": true,
  "schema": "nist_bench_leaderboard_v1",
- "generated_at": "2026-12-17T02:09:11+00:00",
+ "generated_at": "2026-12-17T02:15:36+00:00",
  "kit_version": "1.2",
  "spec_version": "NIST_eval_v1",
  "score_version": "score_v2",
@@ -180,6 +180,10 @@
       "r_lpips": 0.0008322859697849101
      }
     }
+   },
+   "extra_metrics": {
+    "exact_64": 0.9693985164141414,
+    "exact_256": 0.5165351280663781
    }
   },
   {
@@ -303,6 +307,10 @@
       "r_lpips": 0.00037418123907021557
      }
     }
+   },
+   "extra_metrics": {
+    "exact_64": 0.9468290494227994,
+    "exact_256": 0.4900821158008658
    }
   }
  ],

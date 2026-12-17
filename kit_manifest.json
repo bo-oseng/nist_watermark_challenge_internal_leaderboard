@@ -1,7 +1,7 @@
 {
  "kit_version": "1.2",
  "kit_name": "nist_bench_kit_v1",
- "created_utc": "2026-12-17T02:06:34.927260+00:00",
+ "created_utc": "2026-12-17T02:24:35.171414+00:00",
  "note": "Integrity reference for scripts/kit_integrity.py. Do not edit or regenerate in a teammate copy.",
  "protected_patterns": [
   "nist_attacks.py",
@@ -49,7 +49,7 @@
   "nist_attacks.py": "392c7199e66cba8fdf8b788c9bb16fd3793ae906f319874c2d978e2c7eb2cbea",
   "scripts/adapters/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "scripts/adapters/base.py": "0451bf191097c6ba7a2a125619ac5f7b2be280204941bceb38ecc910fd8637ef",
-  "scripts/download_data.py": "7139598f78800806503e4e8d49ca6d66f0e3336b360d06fc900ba3a31bc9058d",
+  "scripts/download_data.py": "feb08973308cec3b6ee778858f1e34e947757f780d94b45eb640c90873f539bd",
   "scripts/embed_submission.py": "b64734695ea13287c3b40b1764151a456f03969a406c15af51f2e0c3e0ffdf72",
   "scripts/eval_submission.py": "b85b12c6128274aaed55234224e77d0d959627b490bacc494c15f76dfa24d268",
   "scripts/export_payloads.py": "7ac9197641318c4893b40b63cb5a809e225c4fcd3a8cdaf0957afc2e9199284b",
@@ -60,8 +60,8 @@
   "scripts/run_bench.py": "3f4332e6a62039f91ae7024832310477bc32526517ed7f9971ad89fc502bb6df",
   "scripts/score.py": "a91159a5b0a18dc06c1b707ad984fa0757627b99eb8e2bb3ea5a1d59ec4c05c9",
   "scripts/self_check.py": "27cd305d4d8411fa48107725d42651427f6f424f860b54f1d2a6694b5d18af55",
-  "scripts/submissions.py": "2c8b3a8ec63f45ab79b4b8e4c4083a4bf6585ae18e4c5eedaaaa4bfb3218f6ad",
-  "scripts/submit_result.py": "3050e6019966bd9be5d835b8acba0ccfe7a9a654edd6b6073cebfce52c2a1bf8",
+  "scripts/submissions.py": "fef9ec08be8ce2b2f14289015c80c92ca6314d5e54f2f9a63d3a81d1121f3788",
+  "scripts/submit_result.py": "3207f610908f1d753c9eb217e47f8bf24b5ab69d4e69764e3128067dcbfbab23",
   "val/Camera_Capture/001.png": "ab5cf6a1cac2d1c2d0792dbd274fd2e53e42118ab6537771a825fd87aa28a60c",
   "val/Camera_Capture/002.png": "4ad6f3ca8bf740192042978121f05ec493ddbe5a3da5584eaf0d9699c25ee431",
   "val/Camera_Capture/003.png": "4b0148a9a1ff877ad9f76e65736a50cc36e10822b5d8ccd2abb2988ff4e1782b",

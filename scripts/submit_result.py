@@ -194,6 +194,14 @@ def build_analysis(summary: dict, run_dir: Path, lengths: list[int]) -> dict:
     return {"by_payload": by_payload, "worst": worst, "n_below_90": n_low, "fidelity": fidelity}
 
 
+def build_extra_metrics(summary: dict, lengths: list[int]) -> dict:
+    """The "extra_metrics" object: exact message recovery from summary.json overall_main_AH_equal_weight
+    (exact_64_recovery, exact_256_recovery; score.py already writes them). null for a length the run does not have."""
+    ov = summary.get("overall_main_AH_equal_weight") or {}
+    return {k: _num(ov.get(f"exact_{length}_recovery")) if int(length) in lengths else None
+            for k, length in subs.EXTRA_METRICS.items()}
+
+
 def comparability(summary: dict, meta: dict, run_dir: Path, n_images, n_expected) -> tuple[bool, list, list]:
     """(comparable, reasons it is not, extra notes). summary.json comes first; checks only add reasons."""
     reasons: list[str] = []
@@ -320,6 +328,7 @@ def build_submission(run_dir: Path, github: str, method: str | None, run_id: str
         "summary_sha256": hashlib.sha256(raw).hexdigest(),
         "submit_tool": TOOL,
         "analysis": build_analysis(summary, run_dir, lengths),
+        "extra_metrics": build_extra_metrics(summary, lengths),
     }
     return data, notes + [str(w) for w in summary.get("warnings") or [] if "NOT COMPARABLE" not in str(w)]
 

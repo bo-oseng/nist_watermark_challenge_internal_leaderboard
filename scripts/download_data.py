@@ -5,6 +5,9 @@
     python scripts/download_data.py                   # val/ and train/ (train: 1,600 images, about 4.6 GB)
     python scripts/download_data.py --verify_only     # download nothing, only check the files already here
 
+The dataset repo has val/ (200) and train/Camera_Capture (800) only; train/Synthetic (800) is not there. Full train:
+nist_bench_images.tar from the repo owner, `tar -xf nist_bench_images.tar` in the kit root, then --verify_only.
+
 Source: configs/data_source.json {"repo_id", "repo_type", "revision"} (--repo_id / --revision override it).
 A private dataset repo needs a Hugging Face token: `hf auth login` once, or the environment variable HF_TOKEN.
 Files go to <kit>/train/<category>/*.png and <kit>/val/<category>/*.png. Only PNG files under train/ and val/ are
@@ -13,6 +16,7 @@ manifests/train_manifest.csv / manifests/val_manifest.csv (MD5). Exit 0 = all re
 
 한국어 요약: 학습·평가 이미지를 Hugging Face 에서 받아 train/, val/ 에 넣고 MD5 를 확인한다.
 평가만 할 때는 --val_only (약 580 MB). 이미 받은 파일은 다시 받지 않는다.
+train 전체(train/Synthetic 포함)는 저장소 주인의 nist_bench_images.tar 를 키트 맨 위에서 tar -xf 로 풀고 --verify_only 로 확인한다.
 """
 from __future__ import annotations
 
@@ -117,12 +121,26 @@ def main() -> int:
         else:
             print("요청한 이미지가 이미 모두 있다. 내려받지 않는다.")
     failed = False
+    missing_by_split = {}
     for split in splits:
         _, missing, bad = verify(split)
+        missing_by_split[split] = missing
         failed |= bool(missing or bad)
     if failed:
-        print("일부 이미지가 없거나 MD5 가 다르다. 다시 실행한다 (받은 파일은 건너뛴다). "
-              "MD5 가 다른 파일은 지우고 다시 받는다.")
+        train_missing = missing_by_split.get("train") or []
+        if train_missing:
+            folders: dict[str, int] = {}
+            for rel in train_missing:
+                folder = "/".join(Path(rel).parts[:2])
+                folders[folder] = folders.get(folder, 0) + 1
+            print(f"train 이미지 {len(train_missing)}장이 없다 ({', '.join(f'{k} {v}장' for k, v in sorted(folders.items()))}).\n"
+                  "  Hugging Face 데이터셋에는 train 일부(train/Synthetic)가 없다. 다시 받아도 생기지 않는다.\n"
+                  "  - 평가만 할 때는 train 이 필요 없다: python scripts/download_data.py --val_only\n"
+                  "  - train 전체: 저장소 주인에게 nist_bench_images.tar 를 받아 이 clone 의 맨 위 폴더에서\n"
+                  "    tar -xf nist_bench_images.tar 로 푼 뒤 python scripts/download_data.py --verify_only 로 확인한다.")
+        if missing_by_split.get("val") or not train_missing:
+            print("일부 이미지가 없거나 MD5 가 다르다. 다시 실행한다 (받은 파일은 건너뛴다). "
+                  "MD5 가 다른 파일은 지우고 다시 받는다.")
         return 1
     print("완료. 다음: python scripts/self_check.py")
     return 0
