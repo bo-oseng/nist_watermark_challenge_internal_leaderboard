@@ -100,7 +100,6 @@ Internal options (the kit passes them to its own GPU sub-processes; never set th
 | `--push` | OK | 파일을 쓴 뒤 `git add` / `commit` / `pull --rebase` / `push` |
 | `--repo DIR` | OK | 파일을 쓸 다른 clone (기본: 이 키트가 든 저장소) |
 | `--dry_run` | OK | 파일 내용만 보여 준다. 아무것도 쓰지 않는다 |
-| `--out DIR` | OK | 파일만 `DIR/<run_id>.json` 으로 쓴다 (git 없음, 커밋 없음). 웹 업로드용 (리더보드의 「제출하기」) |
 | `--hide RUN_ID` | OK | 내 제출 하나를 숨긴다 (`"visibility": "hidden"`, 파일은 남는다). 커밋 1개, `--push` 면 올리기까지 |
 | `--unhide RUN_ID` | OK | 숨긴 내 제출을 다시 보이게 한다. 커밋 1개 |
 | `--delete RUN_ID` | OK | 내 제출 파일을 지운다 (git 기록에는 남는다). 커밋 1개 |

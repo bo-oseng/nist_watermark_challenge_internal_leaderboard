@@ -5,8 +5,6 @@ Usage (from the kit folder = your clone of the team repo):
     python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디>             # write the file
     python scripts/submit_result.py --run_dir runs/<name> --github <GitHub 아이디> --push      # write + commit + push
     NIST_BENCH_GITHUB=<GitHub 아이디> python scripts/submit_result.py --run_dir runs/<name>    # login from the env
-    python scripts/submit_result.py --run_dir runs/<name> --github <아이디> --out .     # only write ./<run_id>.json
-                                                                   # (for the web upload; no git repo needed)
     python scripts/submit_result.py --github <아이디> --hide RUN_ID [--push]    # leave it out of the leaderboard
     python scripts/submit_result.py --github <아이디> --unhide RUN_ID [--push]  # show it again
     python scripts/submit_result.py --github <아이디> --delete RUN_ID [--push]  # delete the file (git history keeps it)
@@ -22,15 +20,13 @@ Default method name (no --method): the submit time in local time, YYYYMMDD-HHMMS
         Re-submitting the same run_id without --method keeps the method name already in the file.
 --note TEXT: a short public note (<= 200 chars, no paths), e.g. how the run was derived.
 --baseline: mark a reference run ("baseline": true, e.g. an untuned public release; web page badge "기준선").
---out PATH: write only the file (PATH = a folder, or a file name <run_id>.json). No git. Upload that file on the
-        web: https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard/upload/main/submissions/<아이디>
 --hide / --unhide / --delete RUN_ID: change one file in your own folder (submissions/<아이디>/RUN_ID.json) and make
         one git commit; --push also pulls (rebase) and pushes. --hide sets "visibility": "hidden" (the file stays,
         the leaderboard leaves it out); --unhide removes that key.
 
 한국어 요약: 채점이 끝난 결과 폴더 하나를 submissions/<내 GitHub 아이디>/<run_id>.json 파일로 만든다.
 --github (또는 환경 변수 NIST_BENCH_GITHUB) 는 꼭 준다. --push 를 주면 git commit, push 까지 한다.
---out <폴더> 는 파일만 쓴다 (웹 업로드용). --hide / --unhide / --delete <run_id> 는 내 폴더의 파일 하나를 바꾸고 커밋한다.
+--hide / --unhide / --delete <run_id> 는 내 폴더의 파일 하나를 바꾸고 커밋한다.
 이 컴퓨터에서 push 가 안 되면 그 파일 하나를 push 되는 다른 clone 의 같은 위치로 복사해서 올린다.
 이 파일은 보호된 파일이다. 고치지 않는다.
 """
@@ -411,21 +407,6 @@ def manage(repo: Path, login: str, action: str, run_id: str, push: bool, dry_run
     return 0
 
 
-def write_out(out: Path, data: dict) -> Path:
-    """--out: write only the submission file (no git). A folder gets <run_id>.json inside."""
-    name = data["run_id"] + ".json"
-    out = out.expanduser()
-    if out.suffix.lower() == ".json":
-        if out.name != name:
-            raise SubmitError(f"--out 파일 이름은 {name} 이어야 한다 (run_id + .json). 폴더를 주면 알아서 정한다.")
-        path = out
-    else:
-        path = out / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(subs.dumps(data), encoding="utf-8", newline="\n")
-    return path.resolve()
-
-
 def push_commands(repo: Path, rel: str, message: str) -> list[list[str]]:
     return [["git", "-C", str(repo), "add", "--", rel],
             ["git", "-C", str(repo), "commit", "-m", message, "--", rel],
@@ -452,20 +433,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--replace", action="store_true", help="같은 run_id 의 내 제출 파일을 새 내용으로 바꾼다")
     ap.add_argument("--push", action="store_true", help="파일을 쓴 뒤 git add, commit, pull --rebase, push 까지 한다")
     ap.add_argument("--dry_run", action="store_true", help="파일 내용만 보여 주고 아무것도 쓰지 않는다")
-    ap.add_argument("--out", type=Path, default=None,
-                    help="파일만 이 폴더에 <run_id>.json 으로 쓴다 (git 없음, 커밋 없음). 웹 업로드용")
     act = ap.add_mutually_exclusive_group()
     act.add_argument("--hide", metavar="RUN_ID", help="내 제출 하나를 리더보드에서 숨긴다 (파일은 남는다). 커밋 1개")
     act.add_argument("--unhide", metavar="RUN_ID", help="숨긴 내 제출을 다시 보이게 한다. 커밋 1개")
     act.add_argument("--delete", metavar="RUN_ID", help="내 제출 파일을 지운다 (git 기록에는 남는다). 커밋 1개")
     args = ap.parse_args(argv)
     action = next(((a, getattr(args, a)) for a in ("hide", "unhide", "delete") if getattr(args, a)), None)
-    if action and (args.run_dir or args.out or args.method or args.run_id or args.replace or args.baseline or args.note):
+    if action and (args.run_dir or args.method or args.run_id or args.replace or args.baseline or args.note):
         ap.error("--hide / --unhide / --delete 에는 --github, --repo, --push, --dry_run 만 같이 쓴다")
     if not action and args.run_dir is None:
         ap.error("--run_dir 가 필요하다 (또는 --hide / --unhide / --delete RUN_ID)")
-    if args.out and args.push:
-        ap.error("--out 은 파일만 쓴다. --push 와 같이 쓰지 않는다")
 
     login = (args.github or os.environ.get(ENV_GITHUB) or "").strip().lstrip("@")
     try:
@@ -503,15 +480,6 @@ def main(argv: list[str] | None = None) -> int:
             print(subs.dumps(data), end="")
             print("[dry_run] 아무것도 쓰지 않았다.")
             return 0
-        if args.out is not None:
-            path = write_out(args.out, data)
-            print(f"썼다: {path}")
-            print("\n웹으로 올리기: 아래 주소를 열고 이 파일을 끌어 놓은 뒤 'Commit changes' 를 누른다.")
-            print(f"  https://github.com/bo-oseng/nist_watermark_challenge_internal_leaderboard/upload/main/"
-                  f"{subs.SUBMISSIONS_DIR}/{login}")
-            print(f"  (git 으로 올리려면 이 파일을 clone 의 {rel} 로 복사해서 add / commit / push 한다)")
-            return 0
-
         repo = repo_root((args.repo or KIT_ROOT).expanduser().resolve())
         target = repo / rel
         if target.is_file():

@@ -44,13 +44,6 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub
 push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
 
 - **평가한 컴퓨터에서 push 가 될 때**: `submit_result.py ... --push` 한 줄이면 끝이다 (add, commit, pull --rebase, push).
-- **웹으로 올리기** (git 없이): `--out .` 으로 파일만 만들고, 웹 리더보드의 **「제출하기」** 버튼을 누른다. 처음 한 번 GitHub 아이디를
-  묻고 이 브라우저에 기억한다. 안내에 따라 GitHub 업로드 페이지(`submissions/<내 아이디>/`)에 그 파일을 끌어 놓고 「Commit changes」.
-
-  ```bash
-  python scripts/submit_result.py --run_dir runs/my_model_256 --github <내 GitHub 아이디> --out .   # ./<run_id>.json 만 쓴다
-  ```
-
 - **평가 서버에 GitHub 로그인이 없을 때**: `--push` 없이 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
   **같은 경로**로 복사한 뒤 거기서 올린다.
 
@@ -78,7 +71,6 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
   python scripts/submit_result.py --github <내 아이디> --delete <run_id> --push   # 파일 지우기 (git 기록에는 남는다)
   ```
 
-  웹 리더보드에서도 된다: 기억한 아이디와 같은 줄에 「숨기기」(GitHub 편집 페이지, 넣을 줄을 알려 준다)와 「삭제」(GitHub 삭제 페이지) 링크가 붙는다.
 - 제출 파일은 손으로 고치지 않는다 (예외: `"visibility"` 한 줄). 비밀, 경로, 개인 메모를 `--method` 에 쓰지 않는다 (공개 저장소).
 - `data/` 는 봇이 만든다. 손으로 고친 push 는 검사에서 실패한다.
 - 자세한 설명과 오류 대처: `사용법.md` 7.4절.
