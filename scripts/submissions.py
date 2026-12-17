@@ -4,7 +4,7 @@
     python scripts/submissions.py validate FILE [FILE ...]    # only these files
     python scripts/submissions.py check-changes --base SHA --head SHA --actor LOGIN [--owner LOGIN]
     python scripts/submissions.py check-kit                   # kit_manifest.json == committed protected files
-    python scripts/submissions.py build --out DIR             # DIR/leaderboard.json + DIR/results.csv
+    python scripts/submissions.py build --out DIR             # DIR/leaderboard.json + DIR/results.csv + DIR/analysis.csv
     python scripts/submissions.py build --out data --public_copy _site/submissions   # + copy of the public files
 
 A submission is one JSON file written by scripts/submit_result.py:
@@ -14,11 +14,15 @@ leaderboard.json, results.csv, the public copy and the web page (scripts/submit_
 Optional key "baseline": true marks a reference run (for example an untuned public release). It is ranked like any
 other run; the web page shows a "기준선" badge and the podium skips it.
 Optional key "note": a short public text (<= 200 chars), for example how a run was derived. Shown as a tooltip.
+Optional key "analysis": per payload length numbers, the worst main setting, fidelity by image type (written by
+scripts/submit_result.py from summary.json and per_setting.csv). Goes to leaderboard.json runs[].analysis and
+analysis.csv only (web tab #analysis), never to results.csv. Files without it stay valid.
 mode "main" (clean + 157 main settings) and "all" (+ diag, ext) give the same headline numbers: score.py takes tau
 from the clean+main negatives and the overall/A-H numbers from group "main" only. Both are comparable.
 The GitHub Actions workflow (.github/workflows/pages.yml) runs validate, check-changes, check-kit and build, and
 deploys the web leaderboard (site/index.html + the built data) to GitHub Pages. On a push to main the bot
-(github-actions[bot]) also commits data/leaderboard.json and data/results.csv when they changed ("[skip ci]").
+(github-actions[bot]) also commits data/leaderboard.json, data/results.csv and data/analysis.csv when they changed
+("[skip ci]").
 
 check-changes: every file added, changed or deleted under submissions/ between --base and --head must be in the
 folder of --actor (case is ignored): add, change (for example hide) and delete own files. The --owner may change
@@ -82,8 +86,19 @@ TOP_KEYS = {
     "comparable": bool, "not_comparable_reasons": list, "metrics": dict, "groups": dict,
     "run_time_utc": str, "submitted_utc": str, "summary_sha256": str, "submit_tool": str,
 }
-OPTIONAL_KEYS = {"visibility": str, "baseline": bool, "note": str}   # "public"|"hidden"; reference run; short text
+OPTIONAL_KEYS = {"visibility": str, "baseline": bool, "note": str,   # "public"|"hidden"; reference run; short text
+                 "analysis": dict}                                    # see ANALYSIS_KEYS
 MAX_NOTE = 200
+# "analysis": {"by_payload": {"0"|"64"|"256": {tpr, fpr, auc, brier}}, "worst": {attack, name, level, tpr} | null,
+#              "n_below_90": int | null, "fidelity": {"Camera_Capture"|"Synthetic": {psnr, ssim, lpips, r_lpips}}}
+# All numbers may be null. by_payload lengths must be in "payloads".
+ANALYSIS_KEYS = ("by_payload", "worst", "n_below_90", "fidelity")
+ANALYSIS_LENGTHS = ("0", "64", "256")
+ANALYSIS_LEN_METRICS = ("tpr", "fpr", "auc", "brier")                # all 0~1
+ANALYSIS_IMAGE_TYPES = ("Camera_Capture", "Synthetic")
+ANALYSIS_FID_METRICS = ("psnr", "ssim", "lpips", "r_lpips")          # ranges = METRICS
+WORST_TEXT = {"attack": 20, "name": 80, "level": 20}                  # + "tpr" 0~1
+TPR_LOW = 0.90                                                        # n_below_90: main settings with TPR < 90%
 # metric: (low, high) allowed range; None = any finite number. These keys go to leaderboard.json and results.csv
 # (NIST evaluation plan, Appendix A metrics, plus tau and the BER mean used for the ranking).
 METRICS = {
@@ -111,6 +126,60 @@ def _iso_ok(text: str) -> bool:
         return False
 
 
+def _num_check(errs: list[str], where: str, v, rng) -> None:
+    """null or a finite number in rng (None = any finite number)."""
+    if v is None:
+        return
+    if not _is_num(v):
+        errs.append(f"{where}: 숫자 또는 null")
+    elif rng and not rng[0] <= v <= rng[1]:
+        errs.append(f"{where}: {rng[0]}~{rng[1]} 밖 ({v})")
+
+
+def validate_analysis(a, payloads: str | None = None) -> list[str]:
+    """Problems of the optional "analysis" object (empty list = OK)."""
+    if set(a) != set(ANALYSIS_KEYS):
+        return [f"analysis: 키는 {', '.join(ANALYSIS_KEYS)}"]
+    errs: list[str] = []
+    bp = a["by_payload"]
+    lengths = payloads.split("/") if payloads in PAYLOAD_SETS else list(ANALYSIS_LENGTHS)
+    if not isinstance(bp, dict) or not set(bp) <= set(lengths):
+        errs.append(f"analysis.by_payload: 객체, 키는 payloads 의 길이 ({', '.join(lengths)}) 중에서")
+    else:
+        for length, d in bp.items():
+            if not isinstance(d, dict) or set(d) != set(ANALYSIS_LEN_METRICS):
+                errs.append(f"analysis.by_payload.{length}: 키는 {', '.join(ANALYSIS_LEN_METRICS)}")
+                continue
+            for k in ANALYSIS_LEN_METRICS:
+                _num_check(errs, f"analysis.by_payload.{length}.{k}", d[k], (0, 1))
+    w = a["worst"]
+    if w is not None:
+        if not isinstance(w, dict) or set(w) != set(WORST_TEXT) | {"tpr"}:
+            errs.append("analysis.worst: null 또는 {attack, name, level, tpr}")
+        else:
+            for k, limit in WORST_TEXT.items():
+                v = w[k]
+                if not isinstance(v, str) or not v.strip() or len(v) > limit or CONTROL_RE.search(v):
+                    errs.append(f"analysis.worst.{k}: 비어 있지 않은 한 줄, {limit}자 이내")
+            if w["tpr"] is None:
+                errs.append("analysis.worst.tpr: 숫자")
+            _num_check(errs, "analysis.worst.tpr", w["tpr"], (0, 1))
+    n = a["n_below_90"]
+    if n is not None and (not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 100000):
+        errs.append("analysis.n_below_90: 0 이상의 정수 또는 null")
+    fid = a["fidelity"]
+    if not isinstance(fid, dict) or not set(fid) <= set(ANALYSIS_IMAGE_TYPES):
+        errs.append(f"analysis.fidelity: 객체, 키는 {', '.join(ANALYSIS_IMAGE_TYPES)} 중에서")
+    else:
+        for t, d in fid.items():
+            if not isinstance(d, dict) or set(d) != set(ANALYSIS_FID_METRICS):
+                errs.append(f"analysis.fidelity.{t}: 키는 {', '.join(ANALYSIS_FID_METRICS)}")
+                continue
+            for k in ANALYSIS_FID_METRICS:
+                _num_check(errs, f"analysis.fidelity.{t}.{k}", d[k], METRICS[k])
+    return errs
+
+
 def validate_submission(data, rel_path: str | None = None) -> list[str]:
     """Problems of one submission (empty list = OK). rel_path 'submissions/<login>/<run_id>.json' adds name checks."""
     errs: list[str] = []
@@ -135,6 +204,8 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
         errs.append(f"schema 가 {SCHEMA} 가 아니다")
     if "note" in data and (not data["note"].strip() or len(data["note"]) > MAX_NOTE or CONTROL_RE.search(data["note"])):
         errs.append(f"note: 비어 있지 않은 한 줄, {MAX_NOTE}자 이내")
+    if "analysis" in data:
+        errs += validate_analysis(data["analysis"], data["payloads"])
     if "visibility" in data and data["visibility"] not in VISIBILITY:
         errs.append(f"visibility: \"public\" 또는 \"hidden\" ({data['visibility']!r})")
     if not GH_LOGIN_RE.match(data["github"]):
@@ -171,13 +242,7 @@ def validate_submission(data, rel_path: str | None = None) -> list[str]:
         errs.append(f"metrics: 키는 {', '.join(METRICS)} ({', '.join(OPTIONAL_METRICS)} 는 없어도 된다)")
     else:
         for key, rng in {**METRICS, **LEGACY_METRICS}.items():
-            v = m.get(key)
-            if v is None:
-                continue
-            if not _is_num(v):
-                errs.append(f"metrics.{key}: 숫자 또는 null")
-            elif rng and not rng[0] <= v <= rng[1]:
-                errs.append(f"metrics.{key}: {rng[0]}~{rng[1]} 밖 ({v})")
+            _num_check(errs, f"metrics.{key}", m.get(key), rng)
     g = data["groups"]
     bad_groups = sorted(set(g) - set(GROUPS))
     if bad_groups:
@@ -379,6 +444,8 @@ def _site_run(item: dict) -> dict:
         run["note"] = d["note"]
     run.update({k: m.get(k) for k in METRICS})
     run["groups"] = {g: d["groups"][g] for g in GROUPS if g in d["groups"]}
+    if isinstance(d.get("analysis"), dict):
+        run["analysis"] = d["analysis"]
     return run
 
 
@@ -462,6 +529,31 @@ def build_csv(items: list[dict]) -> str:
     return buf.getvalue()
 
 
+ANALYSIS_CSV_COLUMNS = (["github", "run_id", "method", "payloads", "mode", "comparable", "baseline"]
+                        + [f"{k}_len{n}" for n in ANALYSIS_LENGTHS for k in ANALYSIS_LEN_METRICS]
+                        + ["worst_attack", "worst_name", "worst_level", "worst_tpr", "n_below_90"]
+                        + [f"{k}_{t.split('_')[0].lower()}" for t in ANALYSIS_IMAGE_TYPES for k in ANALYSIS_FID_METRICS]
+                        + ["submitted_utc", "file"])
+
+
+def build_analysis_csv(items: list[dict]) -> str:
+    """data/analysis.csv: one row per public submission; empty cells when the file has no "analysis"."""
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(ANALYSIS_CSV_COLUMNS)
+    for it in sorted(public_items(items), key=lambda it: (-_when(it), it["path"])):
+        d = it["data"]
+        a = d.get("analysis") if isinstance(d.get("analysis"), dict) else {}
+        bp, fid, worst = a.get("by_payload") or {}, a.get("fidelity") or {}, a.get("worst") or {}
+        row = [d["github"], d["run_id"], d["method"], d["payloads"], d["mode"], d["comparable"], d.get("baseline") is True]
+        row += [(bp.get(n) or {}).get(k) for n in ANALYSIS_LENGTHS for k in ANALYSIS_LEN_METRICS]
+        row += [worst.get("attack"), worst.get("name"), worst.get("level"), worst.get("tpr"), a.get("n_below_90")]
+        row += [(fid.get(t) or {}).get(k) for t in ANALYSIS_IMAGE_TYPES for k in ANALYSIS_FID_METRICS]
+        row += [d["submitted_utc"], it["path"]]
+        w.writerow([_csv_text(v) for v in row])
+    return buf.getvalue()
+
+
 # --------------------------------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------------------------------
@@ -487,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--actor", required=True)
     c.add_argument("--owner", default=OWNER_DEFAULT)
     sub.add_parser("check-kit", help="kit_manifest.json 과 보호된 파일이 맞는지 검사")
-    b = sub.add_parser("build", help="leaderboard.json, results.csv 만들기")
+    b = sub.add_parser("build", help="leaderboard.json, results.csv, analysis.csv 만들기")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--repo", default=None, help="owner/name (기본: 환경 변수 GITHUB_REPOSITORY)")
     b.add_argument("--public_copy", type=Path, default=None,
@@ -530,6 +622,7 @@ def main(argv: list[str] | None = None) -> int:
             pass
         lb_path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         (args.out / "results.csv").write_text(build_csv(items), encoding="utf-8", newline="\n")
+        (args.out / "analysis.csv").write_text(build_analysis_csv(items), encoding="utf-8", newline="\n")
         n_hidden = len(items) - len(public_items(items))
         if args.public_copy is not None:
             import shutil

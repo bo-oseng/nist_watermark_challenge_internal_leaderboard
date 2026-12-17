@@ -7,7 +7,7 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
 - 키트 버전 1.2 (공격 명세 `NIST_eval_v1`, 채점 `score_v2`). 쉬운 안내: [`사용법.md`](사용법.md). 세부 규칙: [`참고서.md`](참고서.md).
   디코더 쓰는 법: [`디코더_작성_가이드.md`](디코더_작성_가이드.md). AI 코딩 도구 규칙: [`AGENTS.md`](AGENTS.md).
 - 공개 저장소다. 제출 파일(점수, run_id, 방법 이름, GitHub 아이디)은 누구나 볼 수 있다.
-- **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/leaderboard.json`](data/leaderboard.json).
+- **결과 표**: [`data/results.csv`](data/results.csv) (GitHub 에서 열면 표로 보인다), [`data/analysis.csv`](data/analysis.csv), [`data/leaderboard.json`](data/leaderboard.json).
   GitHub Actions 봇이 push 마다 다시 만들어 커밋한다.
 - **이미지**: 공개 Hugging Face 데이터셋 [`ses7720/nist_watermark_internal_bench_data`](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data). `scripts/download_data.py` 가 받는다.
 
@@ -105,7 +105,7 @@ push 하면 GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 �
 | `train/`, `val/` | 이미지 설명(`METADATA.md`, `metadata.csv`)만 git 에 있다. 이미지는 `scripts/download_data.py` 로 받는다 |
 | `submissions/<GitHub 아이디>/<run_id>.json` | 팀 제출 파일 |
 | `site/index.html` | 웹 리더보드 화면 |
-| `data/leaderboard.json`, `data/results.csv` | 리더보드 데이터 (숨긴 제출 제외). 봇(github-actions)이 바뀔 때만 커밋한다 (`[skip ci]`). 사람은 고치지 않는다 |
+| `data/leaderboard.json`, `data/results.csv`, `data/analysis.csv` | 리더보드 데이터 (숨긴 제출 제외). 봇(github-actions)이 바뀔 때만 커밋한다 (`[skip ci]`). 사람은 고치지 않는다 |
 | `.github/workflows/pages.yml` | push 마다 제출 검사 (`scripts/submissions.py`) + `data/` 커밋 + GitHub Pages 배포 |
 | `runs/` | 내 실행 결과 (git 에 올라가지 않는다) |
 

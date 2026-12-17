@@ -10,7 +10,8 @@ Usage (from the kit folder = your clone of the team repo):
     python scripts/submit_result.py --github <아이디> --delete RUN_ID [--push]  # delete the file (git history keeps it)
 
 Reads   <run_dir>/summary.json (written by score.py; the source of truth), <run_dir>/meta.json,
-        <run_dir>/per_setting.csv (only when summary.json has no by_category), <run_dir>/inputs/instructions.xml.
+        <run_dir>/per_setting.csv (worst main setting; A-H only when summary.json has no by_category),
+        <run_dir>/inputs/instructions.xml.
 Writes  submissions/<GitHub 아이디>/<run_id>.json in the git repo (default: the repo this kit is in; --repo DIR for
         another clone). Public fields only: numbers, run_id, method name, and the SHA-256 of summary.json.
         No GPU name, no paths, no notes. Then prints (or with --push runs) git add / commit / push.
@@ -155,6 +156,44 @@ def _groups_from_csv(path: Path) -> dict:
     return {g: out[g] for g in GROUPS if g in out}
 
 
+def _worst_from_csv(path: Path) -> tuple[dict | None, int | None]:
+    """(lowest-TPR main setting {attack, name, level, tpr}, number of main settings with TPR < 90%) from per_setting.csv.
+    Ties: the first row in the file. (None, None) when the file or the main rows are missing."""
+    if not path.is_file():
+        return None, None
+    worst, n_low, n = None, 0, 0
+    with path.open(newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            tpr = _num(row.get("tpr_at_1pct_fpr"))
+            if row.get("group") != "main" or tpr is None:
+                continue
+            n += 1
+            n_low += tpr < subs.TPR_LOW
+            if worst is None or tpr < worst["tpr"]:
+                worst = {"attack": _clean_text(row.get("attack_id") or row.get("setting_key") or "?", 20) or "?",
+                         "name": _clean_text(row.get("attack_name") or "-", 80) or "-",
+                         "level": _clean_text(row.get("level") or "-", 20) or "-", "tpr": tpr}
+    return (worst, n_low) if n else (None, None)
+
+
+def build_analysis(summary: dict, run_dir: Path, lengths: list[int]) -> dict:
+    """The "analysis" object (see scripts/submissions.py). Only values score.py already wrote: summary.json
+    overall_by_payload_length and fidelity, and per_setting.csv (group main)."""
+    ov = summary.get("overall_main_AH_equal_weight") or {}
+    by_len = summary.get("overall_by_payload_length") or ov.get("by_payload_length") or {}
+    src = {"tpr": "tpr_at_1pct_fpr", "fpr": "fpr", "auc": "auc_roc", "brier": "brier"}
+    by_payload = {}
+    for pl in lengths:
+        d = by_len.get(str(pl))
+        if str(pl) in subs.ANALYSIS_LENGTHS and isinstance(d, dict):
+            by_payload[str(pl)] = {k: _num(d.get(s)) for k, s in src.items()}
+    fid_all = summary.get("fidelity") or {}
+    fidelity = {t: {k: _num(fid_all[t].get(k)) for k in subs.ANALYSIS_FID_METRICS}
+                for t in subs.ANALYSIS_IMAGE_TYPES if isinstance(fid_all.get(t), dict)}
+    worst, n_low = _worst_from_csv(run_dir / "per_setting.csv")
+    return {"by_payload": by_payload, "worst": worst, "n_below_90": n_low, "fidelity": fidelity}
+
+
 def comparability(summary: dict, meta: dict, run_dir: Path, n_images, n_expected) -> tuple[bool, list, list]:
     """(comparable, reasons it is not, extra notes). summary.json comes first; checks only add reasons."""
     reasons: list[str] = []
@@ -280,6 +319,7 @@ def build_submission(run_dir: Path, github: str, method: str | None, run_id: str
         "submitted_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "summary_sha256": hashlib.sha256(raw).hexdigest(),
         "submit_tool": TOOL,
+        "analysis": build_analysis(summary, run_dir, lengths),
     }
     return data, notes + [str(w) for w in summary.get("warnings") or [] if "NOT COMPARABLE" not in str(w)]
 
