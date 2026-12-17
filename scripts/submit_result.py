@@ -1,6 +1,7 @@
 """Turn one scored run into a team submission file in this git repo (kit v1.2). Standard library only.
 
-Usage (from the kit folder = your clone of the team repo):
+Usual flow (two steps): scripts/preview_result.py (file + local preview), then scripts/upload_result.py RUN_ID.
+This script is the shared engine of both and still works on its own:
     python scripts/submit_result.py --run_dir runs/<name> --dry_run     # show only
     python scripts/submit_result.py --run_dir runs/<name>               # write the file + local preview (_local/), no git
     python scripts/submit_result.py --run_dir runs/<name> --push        # write + commit + pull --rebase + push
@@ -554,7 +555,8 @@ def _shell(cmd: list[str]) -> str:
     return " ".join(c if re.match(r"^[\w@%+=:,./-]+$", c) else "'" + c.replace("'", "'\"'\"'") + "'" for c in cmd)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, preview_only: bool = False) -> int:
+    """preview_only (used by preview_result.py): never push, and leave the next-step text to the caller."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run_dir", type=Path, default=None, help="채점이 끝난 결과 폴더 (runs/<이름>). 제출할 때 꼭 준다")
     ap.add_argument("--github", default=None,
@@ -586,6 +588,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.push and args.no_push:
         ap.error("--push 와 --no_push 는 같이 쓰지 않는다")
     push = (not args.no_push) if action else args.push
+    if preview_only and (action or push):
+        ap.error("preview_only: 제출 파일과 미리 보기만 만든다")
 
     repo_dir = (args.repo or KIT_ROOT).expanduser().resolve()
     login, source = resolve_login(args.github, repo_dir)
@@ -661,6 +665,9 @@ def main(argv: list[str] | None = None) -> int:
         cmds = push_commands(repo, rel, message)
         if not push:
             out = build_preview(repo)
+            if preview_only:
+                print(f"\n로컬 미리 보기를 만들었다: {out}. 아직 올리지 않았다 (다른 사람에게는 안 보인다).")
+                return 0
             here = Path.cwd().resolve()
             shown = out.relative_to(here) if out.is_relative_to(here) else out
             print("\n로컬 미리 보기를 만들었다. 아직 올리지 않았다 (다른 사람에게는 안 보인다).")

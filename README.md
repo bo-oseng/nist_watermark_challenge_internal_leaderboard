@@ -45,10 +45,9 @@ python scripts/run_bench.py --tag my_model_256 \
   --payload_lengths 256 --mode all --gpus auto --workers auto
 # 결과: runs/my_model_256/report.md, summary.json
 
-# 4. 제출 파일 만들고 올리기 (GitHub 아이디는 gh 로그인 또는 git config github.user 에서 찾는다)
-python scripts/submit_result.py --run_dir runs/my_model_256             # 파일 쓰기 + 로컬 미리 보기 (_local/)
-python -m http.server 8000 --directory _local                           # http://localhost:8000 에서 확인
-python scripts/submit_result.py --run_dir runs/my_model_256 --push      # 올리기: commit + push
+# 4. 제출 (GitHub 아이디는 gh 로그인 또는 git config github.user 에서 찾는다)
+python scripts/preview_result.py --run_dir runs/my_model_256   # 1단계: 파일 쓰기 + 로컬 미리 보기 (http://localhost:8000)
+python scripts/upload_result.py my_model_256                   # 2단계: 올리기 (commit + push)
 ```
 
 모델 없이 먼저 파이프라인만 확인하려면 `사용법.md` 2.5절의 dummy 실행을 한다.
@@ -56,15 +55,15 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --push      # 올리
 ## 제출하는 법
 
 한 번 제출 = 파일 하나: `submissions/<내 GitHub 아이디>/<run_id>.json`. git 기록이 곧 제출 기록이다.
-순서: 실행 → `submit_result.py` (로컬 미리 보기) → `submit_result.py --push` → GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
+순서: 실행 → `preview_result.py` (1단계, 로컬 미리 보기) → `upload_result.py` (2단계, commit + push) → GitHub Actions 가 파일을 검사하고 웹 리더보드를 몇 분 안에 다시 만든다.
 제출은 git push 로만 한다 (웹 화면에서 올리는 기능은 없다).
 
-- **기본은 로컬 미리 보기**다: `python scripts/submit_result.py --run_dir runs/<이름>` 은 파일을 쓰고 `_local/` 에
-  웹 리더보드 사본을 만든다. git 은 건드리지 않는다.
-- **평가한 컴퓨터에서 push 가 될 때**: 같은 명령에 `--push` 를 붙이면 add, commit, pull --rebase, push 까지 한다. GitHub 아이디는 `--github`, 환경 변수 `NIST_BENCH_GITHUB`, `gh` 로그인,
+- **1단계** `python scripts/preview_result.py --run_dir runs/<이름>`: 파일을 쓰고 `_local/` 에 웹 리더보드 사본을 만들어
+  http://localhost:8000 으로 띄운다. git 은 건드리지 않는다.
+- **2단계** `python scripts/upload_result.py <run_id>`: 그 파일을 add, commit, pull --rebase, push 한다. GitHub 아이디는 `--github`, 환경 변수 `NIST_BENCH_GITHUB`, `gh` 로그인,
   `git config github.user` 순서로 찾는다. 설정이 없으면 아무것도 바꾸지 않고 설정 명령을 보여 준다.
   push 가 인증에서 막히면 커밋은 남고 `gh auth login` (또는 SSH 키) 안내가 나온다.
-- **평가 서버에 GitHub 로그인이 없을 때**: `--push` 없이 실행해서 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
+- **평가 서버에 GitHub 로그인이 없을 때**: 1단계(`--no_serve`)로 파일만 만든다. 그 파일 하나를 push 되는 컴퓨터의 clone 에
   **같은 경로**로 복사한 뒤 거기서 올린다.
 
   ```bash
@@ -83,12 +82,12 @@ python scripts/submit_result.py --run_dir runs/my_model_256 --push      # 올리
   (PixelSeal 원본, Meta release, 튜닝 없음, 0/64/256 비트, mode main). 같은 0/64/256 조합에 우리 모델
   `icip_dualbranch_main.json` (DualBranchSeal 원본, ICIP 2026 제출, 기준선 아님)이 있다. 웹은 처음에 0/64/256 조합을 연다.
 - **숨기기 / 다시 보이기 / 지우기** (내 제출만): 파일에 `"visibility": "hidden"` 이 있으면 리더보드, 「전체 기록」, `results.csv` 에서
-  빠진다. 파일은 저장소에 남는다. 명령 한 줄이 커밋 하나를 만들고 올린다 (`--no_push` 면 커밋만):
+  빠진다. 파일은 저장소에 남는다. 명령 한 줄이 커밋 하나를 만들고 올린다:
 
   ```bash
-  python scripts/submit_result.py --hide <run_id>     # 숨기기
-  python scripts/submit_result.py --unhide <run_id>   # 다시 보이기
-  python scripts/submit_result.py --delete <run_id>   # 파일 지우기 (git 기록에는 남는다)
+  python scripts/upload_result.py --hide <run_id>     # 숨기기
+  python scripts/upload_result.py --unhide <run_id>   # 다시 보이기
+  python scripts/upload_result.py --delete <run_id>   # 파일 지우기 (git 기록에는 남는다)
   ```
 
 - 제출 파일은 손으로 고치지 않는다 (예외: `"visibility"` 한 줄). 비밀, 경로, 개인 메모를 `--method` 에 쓰지 않는다 (공개 저장소).

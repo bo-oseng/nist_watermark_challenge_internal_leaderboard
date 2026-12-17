@@ -94,35 +94,35 @@ python scripts/run_bench.py --tag my_model_v1 --mode main \
 
 결과: `runs/my_model_v1/report.md`, `runs/my_model_v1/summary.json`.
 
-## 5. 로컬에서 미리 보기 (기본, 나만 보기)
+## 5. 제출 1단계: 로컬 미리 보기 (나만 보기)
 
 ```bash
-python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름"   # 제출 파일 + _local/ 미리 보기
-python -m http.server 8000 --directory _local
+python scripts/preview_result.py --run_dir runs/my_model_v1 --method "내 방법 이름"
 ```
 
-브라우저에서 http://localhost:8000 을 연다. 팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. 올리지 않았으니 다른 사람에게는 안 보인다.
+제출 파일(`submissions/<내 아이디>/my_model_v1.json`)을 만들고 미리 보기 서버를 띄운다. 브라우저에서 http://localhost:8000 을 연다 (끝내기: Ctrl+C).
+팀원 결과 사이에서 내 순위가 실제 사이트와 같은 화면으로 보인다. 올리지 않았으니 다른 사람에게는 안 보인다.
 
-- 다시 실행하면 미리 보기 파일을 새 내용으로 바꾼다 (`--method` 를 바꿔도 된다).
+- 다시 실행하면 파일을 새 내용으로 바꾼다 (`--method` 를 바꿔도 된다).
+- `--method` 를 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
 - 안 올리기: `submissions/<내 아이디>/` 에 생긴 json 파일을 지운다.
 
-## 6. 제출 (올리기)
+## 6. 제출 2단계: 올리기
 
 ```bash
-python scripts/submit_result.py --run_dir runs/my_model_v1 --method "내 방법 이름" --push
+python scripts/upload_result.py my_model_v1
 ```
 
-- `--push` 를 줄 때만 commit + push 한다. 1~2분 뒤 리더보드에 반영된다.
-- `--method` 를 빼면 제출 시각(`YYYYMMDD-HHMMSS`)이 이름이 된다.
+- 1단계에서 만든 파일을 commit + push 한다. 1~2분 뒤 리더보드에 반영된다.
 
 ### 숨기기 / 다시 보이기 / 삭제
 
 `<run_id>` 는 `submissions/<내 아이디>/` 안의 파일 이름 (`.json` 뺀 것, 보통 `--tag` 이름).
 
 ```bash
-python scripts/submit_result.py --hide my_model_v1     # 리더보드에서 숨김 (파일은 남음)
-python scripts/submit_result.py --unhide my_model_v1   # 다시 보이기
-python scripts/submit_result.py --delete my_model_v1   # 파일 삭제 (git 기록에는 남음)
+python scripts/upload_result.py --hide my_model_v1     # 리더보드에서 숨김 (파일은 남음)
+python scripts/upload_result.py --unhide my_model_v1   # 다시 보이기
+python scripts/upload_result.py --delete my_model_v1   # 파일 삭제 (git 기록에는 남음)
 ```
 
 셋 다 commit + push 까지 한다. 자기 제출만 바꿀 수 있다.
