@@ -15,7 +15,7 @@ NIST GenAI 2026 이미지 워터마크 챌린지(Phase 1, Post-Hoc)를 준비하
   [`nist_bench_images.tar` (5.54 GB, train 1,600장 + val 200장)](https://drive.google.com/file/d/1kutC5gl9Z8hwE54NM31Xd7v7-CllCeP1/view?usp=sharing).
   sha256 `9755ec4a195156a8d01451702d60fe4bc79d6cbef9012ee5224f137cab716469`.
   받아서 clone 폴더 맨 위에서 `tar -xf nist_bench_images.tar` 로 풀고 `python scripts/download_data.py --verify_only` 로 확인한다.
-  Hugging Face: TBD.
+  Hugging Face: [ses7720/nist_watermark_internal_bench_data](https://huggingface.co/datasets/ses7720/nist_watermark_internal_bench_data) (`python scripts/download_data.py` 또는 [`manual.md`](manual.md) 3-B).
 
 ## 빠른 시작
 
@@ -140,7 +140,7 @@ python scripts/submit_result.py --run_dir runs/my_model_256             # 파일
 1. **GitHub Pages 켜기**: Settings → Pages → Build and deployment → Source: **GitHub Actions**. 그다음 Actions 탭에서
    `leaderboard` 워크플로를 한 번 실행한다 (Run workflow). 첫 push 의 배포는 Pages 를 켜기 전이라 실패할 수 있다.
 2. **팀원 초대**: Settings → Collaborators → Add people (팀원의 GitHub 아이디). 초대받은 사람만 push 할 수 있다.
-3. **이미지 배포**: Google Drive 의 `nist_bench_images.tar` (train 1,600장 + val 200장, 위 링크). Hugging Face: TBD
+3. **이미지 배포**: Google Drive 의 `nist_bench_images.tar` (train 1,600장 + val 200장, 위 링크). Hugging Face: `ses7720/nist_watermark_internal_bench_data`
    (`configs/data_source.json`, `scripts/prepare_hf_upload.md`). 이미지를 바꾸면 tar 를 다시 올리고, 보호된 파일이 바뀌면 manifest 를 다시 만든다.
 4. 보호된 파일을 고칠 때마다 `make_kit_manifest.py` 를 다시 실행한다 (val 이미지가 있는 clone 에서). 안 하면 Actions 의 `check-kit` 이 실패한다.
 5. 잘못 올라온 제출은 주인이 고치거나 지운다 (주인은 모든 폴더를 바꿀 수 있다).
