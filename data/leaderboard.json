@@ -1,7 +1,7 @@
 {
  "ok": true,
  "schema": "nist_bench_leaderboard_v1",
- "generated_at": "2026-12-17T07:34:31+00:00",
+ "generated_at": "2026-12-17T07:38:19+00:00",
  "kit_version": "1.2",
  "spec_version": "NIST_eval_v1",
  "score_version": "score_v2",
@@ -65,20 +65,20 @@
    "best_tpr": {
     "0/64/256": 0.9944463383838384
    },
-   "last_submitted": "2026-12-17T07:32:08+00:00"
+   "last_submitted": "2026-12-17T07:38:01+00:00"
   }
  ],
  "runs": [
   {
    "member": "sy12h",
    "run_id": "dbs_v17_native",
-   "method": "DualBranchSeal v17 (feedback-gain, strong embed)",
+   "method": "DualBranchSeal v17 (feedback-gain)",
    "payloads": "0/64/256",
    "mode": "main",
    "n_images": 200,
    "kit_version": "1.2",
    "spec_version": "NIST_eval_v1",
-   "submitted": "2026-12-17T07:32:08+00:00",
+   "submitted": "2026-12-17T07:38:01+00:00",
    "run_time_utc": "2026-12-17T07:31:05.315515+00:00",
    "file": "submissions/sy12h/dbs_v17_native.json",
    "tpr": 0.9944463383838384,
@@ -1475,10 +1475,10 @@
   {
    "member": "sy12h",
    "run_id": "dbs_v17_native",
-   "method": "DualBranchSeal v17 (feedback-gain, strong embed)",
+   "method": "DualBranchSeal v17 (feedback-gain)",
    "payloads": "0/64/256",
    "mode": "main",
-   "submitted": "2026-12-17T07:32:08+00:00",
+   "submitted": "2026-12-17T07:38:01+00:00",
    "comparable": true,
    "reasons": [],
    "tpr": 0.9944463383838384,
