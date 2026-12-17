@@ -14,6 +14,8 @@
   탭 네 개: #leaderboard (시상대, 표, 전체 기록) / #attacks (공격 그룹별 TPR 표, 그룹 TPR 로 정렬) /
   #analysis (runs[].analysis: 길이별 지표, 가장 약한 main 설정, 이미지 종류별 화질) / #metrics (runs[].extra_metrics: 완전 복원 64·256).
   뒤의 두 탭은 순위 없음, 열 이름으로 정렬. 주소의 # 로 바로 연다.
+  리더보드 탭 「추가지표 포함」(기본): runs[].extra_metrics 의 완전복원 64·256 열도 보이고 기본 정렬 = 완전복원 256 → 64 → TPR → AUC.
+  「공식 지표만」 = 주소 #leaderboard?metrics=official (NIST 공식 지표만, 기본 정렬 TPR → AUC → 평균 BER).
   "baseline": true 인 제출 = 기준선: 순위에는 그대로 들어가고 「기준선」 배지가 붙는다. 시상대(1~3위 카드)에서는 빠진다.
   외부 라이브러리 없음. 데이터의 글자는 모두 textContent 로 넣는다 (HTML 로 해석하지 않는다).
 -->
@@ -29,6 +31,7 @@
   --heat-s: 68%; --heat-l: 80%; --heat-fg: #14171a;
   --m1: #2563eb; --m2: #e8590c; --m3: #0f9d58; --m4: #c2255c; --m5: #7048e8; --m6: #0b8bb2; --m7: #b08900; --m8: #d6336c;
   --av-fg: #ffffff;
+  --xm: #7a3fd1; --xm-bg: rgba(122, 63, 209, 0.07); --xm-badge-bg: #efe6fb;
   --radius: 10px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "D2Coding", monospace;
 }
@@ -43,6 +46,7 @@
     --heat-s: 42%; --heat-l: 30%; --heat-fg: #f1f3f5;
     --m1: #6b9bff; --m2: #ff8a4c; --m3: #3ccf86; --m4: #f06595; --m5: #9775fa; --m6: #3bc9db; --m7: #e0b43a; --m8: #f783ac;
     --av-fg: #0f1216;
+    --xm: #c4a5ff; --xm-bg: rgba(196, 165, 255, 0.09); --xm-badge-bg: #2f2347;
   }
 }
 * { box-sizing: border-box; }
@@ -151,6 +155,14 @@ td.act a { font-size: 12px; }
 .xt th.gs, .xt td.gs { border-left: 1px solid var(--border); }
 .xt th.first, .xt td.first { position: sticky; left: 0; z-index: 1; background-color: var(--card); }
 .xt td.first { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+/* 비공식 지표 (완전복원): 기울임 + 보라색, 머리글에 「비공식」 배지, 칩은 점선 테두리 */
+th.xm, td.xm, .pod .v.xm { font-style: italic; color: var(--xm); }
+td.xm { background-color: var(--xm-bg); }
+th.xm button:hover { color: var(--xm); }
+.xb { display: inline-block; font-style: normal; font-size: 10px; font-weight: 600; padding: 0 5px; margin-left: 4px; border-radius: 999px;
+  border: 1px solid var(--xm); color: var(--xm); background: var(--xm-badge-bg); vertical-align: 1px; }
+.chip.xm { font-style: italic; color: var(--xm); border: 1px dashed var(--xm); }
+.chip.xm[aria-pressed="true"] { background: var(--xm); color: var(--primary-fg); border-style: solid; }
 @media (max-width: 640px) {
   .xt td.first { max-width: 150px; }
   .wrap { padding: 14px 16px 24px; }
@@ -185,6 +197,7 @@ td.act a { font-size: 12px; }
 
   <div class="box ctl" aria-label="보기 설정">
     <div class="row"><span class="lab" id="lab-grp">비트 조합</span><div class="chips" id="grp" role="group" aria-labelledby="lab-grp"></div></div>
+    <div class="row" id="row-mode"><span class="lab" id="lab-mode">지표</span><div class="chips" id="mode" role="group" aria-labelledby="lab-mode"></div></div>
     <div class="row" id="row-met"><span class="lab" id="lab-met">정렬 기준</span><div class="chips" id="met" role="group" aria-labelledby="lab-met"></div></div>
     <div class="row"><span class="lab" id="lab-who">제출자</span><div class="chips" id="who" role="group" aria-labelledby="lab-who"></div></div>
   </div>
@@ -240,7 +253,8 @@ td.act a { font-size: 12px; }
   var GH_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
   var PAYLOAD_ORDER = ['0/64/256', '0/64', '0/256', '64/256', '0', '64', '256'];
   var TABS = ['leaderboard', 'attacks', 'analysis', 'metrics'];
-  var state = { data: null, grp: null, met: 'tpr', hmet: 'tpr', tab: 'leaderboard', who: {},
+  // official: true = 「공식 지표만」 (주소 ?metrics=official). met: null = 지금 모드의 기본 정렬
+  var state = { data: null, grp: null, met: null, hmet: 'tpr', tab: 'leaderboard', who: {}, official: false,
     colSort: { analysis: { k: null, asc: false }, metrics: { k: null, asc: false } } };
   var FILE_RE = /^submissions\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.json$/;
   var REPO_DEFAULT = 'bo-oseng/nist_watermark_challenge_internal_leaderboard';
@@ -347,6 +361,11 @@ td.act a { font-size: 12px; }
     { k: 'lpips', t: 'LPIPS', hi: false, f: function (v) { return fix(v, 5); } },
     { k: 'r_lpips', t: 'R-LPIPS', hi: false, f: function (v) { return fix(v, 5); } }
   ];
+  // 비공식 지표 (runs[].extra_metrics). 「추가지표 포함」 모드에서만 리더보드 탭에 나온다.
+  var EXTRA_METRICS = [
+    { k: 'exact_256', t: '완전복원 256', hi: true, extra: true, f: function (v) { return pct(v); } },
+    { k: 'exact_64', t: '완전복원 64', hi: true, extra: true, f: function (v) { return pct(v); } }
+  ];
   function attackGroups() {
     var g = state.data && state.data.attack_groups;
     if (Array.isArray(g) && g.length) return g;
@@ -354,7 +373,7 @@ td.act a { font-size: 12px; }
   }
   function groupTpr(r, g) { return r.groups && r.groups[g] && isNum(r.groups[g].tpr) ? r.groups[g].tpr : null; }
   function allMetrics() {
-    return BASE_METRICS.concat(attackGroups().map(function (g) {
+    return (state.official ? [] : EXTRA_METRICS).concat(BASE_METRICS, attackGroups().map(function (g) {
       return { k: 'atk_' + g.key, t: g.key + ' ' + (g.short || g.name) + ' TPR', chip: g.key + ' ' + (g.short || ''),
         hi: true, attack: g.key, f: function (v) { return pct(v, 1); } };
     }));
@@ -364,7 +383,11 @@ td.act a { font-size: 12px; }
     for (var i = 0; i < all.length; i++) if (all[i].k === k) return all[i];
     return all[0];
   }
-  function val(r, m) { return m.attack ? groupTpr(r, m.attack) : (isNum(r[m.k]) ? r[m.k] : null); }
+  function extra(r, k) { var e = r && r.extra_metrics; return e && isNum(e[k]) ? e[k] : null; }
+  function val(r, m) {
+    if (m.extra) return extra(r, m.k);
+    return m.attack ? groupTpr(r, m.attack) : (isNum(r[m.k]) ? r[m.k] : null);
+  }
 
   // ---------------------------------------------------------------- data selection
   function runs() { return Array.isArray(state.data.runs) ? state.data.runs.filter(visible) : []; }
@@ -388,20 +411,29 @@ td.act a { font-size: 12px; }
     });
   }
   // 기본 정렬: TPR 높은 순 → AUC 높은 순 → 평균 BER 낮은 순 → 최근 제출 순. 다른 기준을 고르면 그 값으로 먼저 정렬한다.
-  function cmpDefault(a, b) {
+  // withExtra (「추가지표 포함」 리더보드): 완전복원 256 높은 순 → 완전복원 64 높은 순 → 위와 같음.
+  function cmpDefault(a, b, withExtra) {
     function d(x, y) { return (isNum(y) ? y : -Infinity) - (isNum(x) ? x : -Infinity); }
     function u(x, y) { return (isNum(x) ? x : Infinity) - (isNum(y) ? y : Infinity); }
-    return d(a.tpr, b.tpr) || d(a.auc, b.auc) || u(a.mean_ber, b.mean_ber) || (timeOf(b.submitted) - timeOf(a.submitted));
+    return (withExtra ? d(extra(a, 'exact_256'), extra(b, 'exact_256')) || d(extra(a, 'exact_64'), extra(b, 'exact_64')) : 0) ||
+      d(a.tpr, b.tpr) || d(a.auc, b.auc) || u(a.mean_ber, b.mean_ber) || (timeOf(b.submitted) - timeOf(a.submitted));
+  }
+  function defaultMet(avail) {
+    var want = state.official ? ['tpr'] : ['exact_256', 'exact_64', 'tpr'];
+    for (var i = 0; i < want.length; i++) if (avail.some(function (m) { return m.k === want[i]; })) return want[i];
+    return 'tpr';
   }
   function heatMetrics() { return allMetrics().filter(function (m) { return m.k === 'tpr' || m.attack; }); }
   function sortKey() { return state.tab === 'attacks' ? state.hmet : state.met; }
-  function ranked(k) {
-    var m = metric(k == null ? state.met : k), on = filterOn();
+  function ranked(k, heat) {         // heat: 공격 그룹별 탭 (비공식 지표로 동점을 가르지 않는다)
+    var m = metric(k == null ? state.met : k), on = filterOn(), withExtra = !heat && !state.official;
     var list = groupRuns().filter(function (r) { return !on || state.who[key(r.member)]; });
-    var has = list.filter(function (r) { return isNum(val(r, m)); });
+    // 비공식 지표: 값이 없는 제출(옛 파일)도 빼지 않고 맨 아래에 둔다
+    var has = m.extra ? list.slice() : list.filter(function (r) { return isNum(val(r, m)); });
     has.sort(function (a, b) {
       var x = val(a, m), y = val(b, m);
-      return (m.hi ? y - x : x - y) || cmpDefault(a, b);
+      if (!isNum(x) || !isNum(y)) return (isNum(y) ? 1 : 0) - (isNum(x) ? 1 : 0) || cmpDefault(a, b, withExtra);
+      return (m.hi ? y - x : x - y) || cmpDefault(a, b, withExtra);
     });
     return { rows: has, missing: list.length - has.length, metric: m };
   }
@@ -423,6 +455,12 @@ td.act a { font-size: 12px; }
       g.appendChild(chip(payloadLabel(p), p === state.grp, function () { state.grp = p; }));
     });
 
+    $('row-mode').hidden = state.tab !== 'leaderboard';
+    var md = $('mode'); clear(md);
+    [[false, '추가지표 포함'], [true, '공식 지표만']].forEach(function (o) {
+      md.appendChild(chip(o[1], state.official === o[0], function () { setOfficial(o[0]); }));
+    });
+
     $('row-met').hidden = !!COLTABS[state.tab];   // 추가분석·추가지표: 정렬은 열 이름으로만
     var mt = $('met'); clear(mt);
     var heatTab = state.tab === 'attacks';
@@ -434,7 +472,7 @@ td.act a { font-size: 12px; }
       if (m.attack && !sepDone) { mt.appendChild(el('span', 'sep', '공격 그룹 TPR:')); sepDone = true; }
       var c = chip(m.chip || (heatTab && m.k === 'tpr' ? '종합 TPR' : m.t), m.k === cur, function () {
         if (state.tab === 'attacks') state.hmet = m.k; else state.met = m.k;
-      });
+      }, m.extra ? 'xm' : null);
       c.title = m.t + (m.hi ? ' (높을수록 좋음)' : ' (낮을수록 좋음)');
       mt.appendChild(c);
     });
@@ -486,11 +524,11 @@ td.act a { font-size: 12px; }
 
   function renderPodium(res) {
     var p = $('podium'); clear(p);
-    res.rows.filter(function (r) { return r.baseline !== true; }).slice(0, 3).forEach(function (r, i) {
+    res.rows.filter(function (r) { return r.baseline !== true && isNum(val(r, res.metric)); }).slice(0, 3).forEach(function (r, i) {
       var c = el('div', 'pod');
       c.appendChild(el('span', 'r g' + (i + 1), (i + 1) + '위'));
       var n = el('div', 'n'); n.appendChild(who(r.member, true, true)); c.appendChild(n);
-      c.appendChild(el('div', 'v', res.metric.f(val(r, res.metric))));
+      c.appendChild(el('div', 'v' + (res.metric.extra ? ' xm' : ''), res.metric.f(val(r, res.metric))));
       var s = el('div', 's', r.method || '—'); s.title = (r.method || '') + ' · run_id ' + (r.run_id || '—'); c.appendChild(s);
       p.appendChild(c);
     });
@@ -505,7 +543,8 @@ td.act a { font-size: 12px; }
     $('ttl').textContent = title;
     var note = $('board-note'); clear(note);
     note.appendChild(el('p', null, m.t + ': ' + (m.hi ? '높을수록 좋아요.' : '낮을수록 좋아요.') +
-      ' 기본 정렬은 TPR@1%FPR 높은 순 (같으면 AUC 높은 순 → 평균 BER 낮은 순). 종합 점수는 따로 없어요.'));
+      ' 기본 정렬은 ' + (state.official ? 'TPR@1%FPR 높은 순 (같으면 AUC 높은 순 → 평균 BER 낮은 순)' :
+      '완전복원 256 높은 순 (같으면 완전복원 64 높은 순 → TPR@1%FPR 높은 순 → AUC 높은 순 → 평균 BER 낮은 순)') + '. 종합 점수는 따로 없어요.'));
     note.appendChild(el('p', null, 'TPR 막대는 ' + BAR_MIN * 100 + '%~' + BAR_MAX * 100 +
       '% 고정 구간이에요 (' + BAR_MIN * 100 + '% 이하는 빈 막대).'));
     if (res.missing) note.appendChild(el('p', null, '이 기준 값이 없는 제출 ' + res.missing + '개는 표에서 빠졌어요.'));
@@ -520,8 +559,9 @@ td.act a { font-size: 12px; }
     hr.appendChild(el('th', 'l', '#'));
     hr.appendChild(el('th', 'l', '제출자'));
     hr.appendChild(el('th', 'l', '방법'));
+    function cls(c) { return [c.extra ? 'xm' : '', c.k === m.k ? 'sel' : ''].join(' ').trim() || null; }
     cols.forEach(function (c) {
-      var th = el('th', c.k === m.k ? 'sel' : null);
+      var th = el('th', cls(c));
       th.setAttribute('scope', 'col');
       var label = c.t + (c.k === m.k ? (c.hi ? ' ↓' : ' ↑') : '');
       var b = el('button', null, label);
@@ -529,6 +569,7 @@ td.act a { font-size: 12px; }
       b.title = c.t + ' 기준으로 정렬 (' + (c.hi ? '높을수록 좋음' : '낮을수록 좋음') + ')';
       b.addEventListener('click', function () { state.met = c.k; draw(); });
       th.appendChild(b);
+      if (c.extra) th.appendChild(el('span', 'xb', '비공식'));
       if (c.k === m.k) th.setAttribute('aria-sort', c.hi ? 'descending' : 'ascending');
       hr.appendChild(th);
     });
@@ -542,7 +583,7 @@ td.act a { font-size: 12px; }
       var tdw = el('td', 'l'); tdw.appendChild(who(r.member, true)); tr.appendChild(tdw);
       tr.appendChild(methodCell(r));
       cols.forEach(function (c) {
-        var td = el('td', c.k === m.k ? 'sel' : null);
+        var td = el('td', cls(c));
         if (c.k === 'tpr') td.appendChild(tprContent(r.tpr)); else td.textContent = c.f(val(r, c));
         tr.appendChild(td);
       });
@@ -842,21 +883,34 @@ td.act a { font-size: 12px; }
     var groups = groupsPresent();
     if (groups.indexOf(state.grp) < 0) state.grp = groups.length ? groups[0] : null;
     var avail = metricsAvailable(groupRuns());
-    if (!avail.some(function (m) { return m.k === state.met; })) state.met = 'tpr';
+    if (!avail.some(function (m) { return m.k === state.met; })) state.met = defaultMet(avail);
     if (!avail.some(function (m) { return m.k === state.hmet && (m.k === 'tpr' || m.attack); })) state.hmet = 'tpr';
     renderControls();
     var res = ranked(state.met);
     renderPodium(res);
     renderTable(res);
-    renderHeat(ranked(state.hmet));
+    renderHeat(ranked(state.hmet, true));
     renderColTable('analysis');
     renderColTable('metrics');
   }
 
   // ---------------------------------------------------------------- 탭 (#leaderboard / #attacks / #analysis / #metrics)
+  // 주소: #<탭>[?metrics=official]. 「공식 지표만」 선택이 주소에 남고, 탭 링크도 그 선택을 이어 간다.
+  function hashFor(tab) { return '#' + tab + (state.official ? '?metrics=official' : ''); }
+  function syncTabLinks() { TABS.forEach(function (t) { $('tab-' + t).setAttribute('href', hashFor(t)); }); }
+  function setOfficial(v) {
+    if (state.official === v) return;
+    state.official = v; state.met = null;
+    try { history.replaceState(null, '', hashFor(state.tab)); } catch (err) { /* 주소를 못 바꿔도 화면은 바뀐다 */ }
+    syncTabLinks();
+  }
   function applyTab() {
-    var h = String(location.hash || '').replace(/^#/, '');
-    state.tab = TABS.indexOf(h) >= 0 ? h : 'leaderboard';
+    var h = String(location.hash || '').replace(/^#/, ''), qi = h.indexOf('?');
+    var tab = qi < 0 ? h : h.slice(0, qi);
+    var official = qi >= 0 && /(^|&)metrics=official(&|$)/.test(h.slice(qi + 1));
+    if (official !== state.official) { state.official = official; state.met = null; }
+    syncTabLinks();
+    state.tab = TABS.indexOf(tab) >= 0 ? tab : 'leaderboard';
     TABS.forEach(function (t) {
       var on = t === state.tab;
       $('tab-' + t).setAttribute('aria-selected', on ? 'true' : 'false');
@@ -894,7 +948,7 @@ td.act a { font-size: 12px; }
     $('tab-' + t).addEventListener('keydown', function (ev) {
       if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
       var next = all[(i + (ev.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-      location.hash = next; $('tab-' + next).focus();
+      location.hash = hashFor(next); $('tab-' + next).focus();
     });
   });
   if (!window.fetch) { fail('이 브라우저는 fetch 를 지원하지 않아요'); return; }
