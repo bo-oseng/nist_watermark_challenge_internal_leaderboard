@@ -2,7 +2,7 @@
  "schema": "nist_bench_submission_v1",
  "github": "sy12h",
  "run_id": "dbs_v21_cl40_unframe",
- "method": "DualBranchSeal v21 + CL40 + unframe",
+ "method": "DualBranchSeal v21 (shiftpad) + CL40 + unframe",
  "model": "DualBranchSeal-dualbranchseal_v21_shiftpad-cl40-unframe",
  "source": "kit",
  "kit_version": "1.2",
@@ -85,7 +85,7 @@
   }
  },
  "run_time_utc": "2026-12-22T04:22:59.435482+00:00",
- "submitted_utc": "2026-12-22T04:25:06+00:00",
+ "submitted_utc": "2026-12-22T05:23:27+00:00",
  "summary_sha256": "ef0d9269d2ba23b114832958ff6e2ff455ef090c869dc3c251a4622542642bb7",
  "submit_tool": "submit_result.py kit 1.2 (git)",
  "analysis": {
